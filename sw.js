@@ -70,3 +70,15 @@ self.addEventListener("fetch", e => {
   }
   // Banco de dados, Pix e o resto passam direto, sem guardar.
 });
+
+// Toque na notificação de venda: abre (ou traz para frente) o painel do gerente.
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  e.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(ws => {
+      const w = ws.find(c => c.url.indexOf("/vendas-adm") >= 0);
+      if (w) return w.focus();
+      return self.clients.openWindow("/vendas-adm");
+    })
+  );
+});

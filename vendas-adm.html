@@ -18,6 +18,12 @@
 *{box-sizing:border-box}
 body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#0b1d3a;color:#fff}
 .wrap{max-width:960px;margin:0 auto;padding:14px}
+/* notebook / tela grande: usa a largura toda e mostra todas as abas sem rolar */
+@media (min-width:1100px){
+  .wrap{max-width:none;padding:14px 28px}
+  #barraAbas{flex-wrap:wrap;overflow-x:visible}
+  #painel .grade{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+}
 h1{color:#ffd24a;font-size:22px;margin:6px 0 14px}
 .card{background:#14305f;border-radius:14px;padding:14px;margin-bottom:14px}
 .card h2{margin:0 0 10px;font-size:17px;color:#ffd24a}
@@ -47,6 +53,15 @@ td:first-child,th:first-child{text-align:left}
 .cab img{height:74px;width:auto;filter:drop-shadow(0 2px 4px rgba(0,0,0,.5))}
 .cabnome{font-size:22px;font-weight:bold;color:#ffd24a;letter-spacing:1px;line-height:1.1}
 .cabsub{font-size:13px;color:#9db4d8}
+.cab{flex-wrap:wrap}
+.cabacoes{margin-left:auto;display:grid;grid-template-columns:1fr 1fr;gap:6px;min-width:210px}
+.cabacoes button{margin:0;padding:8px 10px;font-size:13px;white-space:nowrap;border-radius:8px}
+.cabacoes .ca-largo{grid-column:1 / -1}
+@media (max-width:560px){
+  .cabacoes{margin-left:0;width:100%;min-width:0;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr)}
+  .cabacoes button{padding:8px 6px;font-size:12.5px;overflow:hidden;text-overflow:ellipsis}
+  .cabacoes #btnAlerta{grid-column:auto}
+}
 .abas{display:flex;gap:6px;overflow-x:auto;position:sticky;top:0;background:#0b1d3a;padding:8px 0;margin-bottom:10px;z-index:10}
 .abas button{flex:0 0 auto;margin:0;background:#14305f;color:#9db4d8;border:2px solid #2a4d8f;padding:9px 12px;font-size:13px}
 .abas button.ativa{background:#ffd24a;color:#1a1a1a;border-color:#ffd24a}
@@ -80,7 +95,13 @@ td:first-child,th:first-child{text-align:left}
 </div>
 
 <div id="painel" class="oculto">
-  <div class="cab"><img src="boneco.png" alt=""><div><div class="cabnome">BINGÃO DA VIRADA</div><div class="cabsub">JD Vendas • Painel do Gerente</div></div><button class="b-azul" style="margin-left:auto" onclick="iniciarTour()">❓ Tour</button></div>
+  <div class="cab"><img src="boneco.png" alt=""><div><div class="cabnome">BINGÃO DA VIRADA</div><div class="cabsub">JD Vendas • Painel do Gerente</div></div><div class="cabacoes">
+    <button id="btnAlerta" class="b-cinza ca-largo" onclick="alternarAlerta()" title="Avisar quando entrar uma venda">🔕 Alerta de venda</button>
+    <button class="b-azul" onclick="iniciarTour()">❓ Tour</button>
+    <button class="b-verm" onclick="sairPainel()">🚪 Sair</button>
+    <button id="btnInstalarAdm" class="b-azul ca-largo" style="display:none" onclick="instalarPainel()">📲 Instalar app</button>
+  </div></div>
+  <div id="avisosVenda" style="position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:100;width:92%;max-width:420px;display:flex;flex-direction:column;gap:8px;pointer-events:none"></div>
   <div class="abas" id="barraAmb" style="position:static;margin-bottom:6px">
     <button id="ambReal" class="ativa" onclick="trocarAmbiente('real')">🟢 Equipe REAL</button>
     <button id="ambTreino" onclick="trocarAmbiente('treino')">🧪 Equipe TREINAMENTO</button>
@@ -236,9 +257,19 @@ td:first-child,th:first-child{text-align:left}
 
   <div class="card" data-aba="resumo">
     <h2>Desempenho por vendedor</h2>
+    <div style="font-size:12px;color:#9db4d8;margin-bottom:6px">Só vendedores individuais (sem equipe). Quem é de equipe aparece no quadro abaixo.</div>
     <div class="rolar"><table>
       <thead><tr><th>Vendedor</th><th>Entregues</th><th>Vendidas (pagas)</th><th>🔮 Reservadas (fiado)</th><th>Devolv.</th><th>Com ele</th><th>Hoje</th><th>Semana</th><th>Mês</th><th>Recebido (mês)</th><th>A receber (fiado)</th><th>Comissão (mês)</th><th>🔮 Comissão futura</th></tr></thead>
       <tbody id="tabela"></tbody>
+    </table></div>
+  </div>
+
+  <div class="card" data-aba="resumo">
+    <h2>👥 Desempenho por equipe</h2>
+    <div style="font-size:12px;color:#9db4d8;margin-bottom:6px">Linha amarela = total da equipe (lote da equipe + lotes individuais dos membros). Abaixo, o que cada membro vendeu.</div>
+    <div class="rolar"><table>
+      <thead><tr><th>Equipe / membro</th><th>Entregues</th><th>Vendidas (pagas)</th><th>🔮 Reservadas (fiado)</th><th>Devolv.</th><th>Com eles</th><th>Hoje</th><th>Semana</th><th>Mês</th><th>Recebido (mês)</th><th>A receber (fiado)</th><th>Comissão (mês)</th><th>🔮 Comissão futura</th></tr></thead>
+      <tbody id="tabelaEq"></tbody>
     </table></div>
   </div>
 
@@ -318,6 +349,29 @@ td:first-child,th:first-child{text-align:left}
   </div>
 
   <!-- ABA SORTEIO / CONFERÊNCIA -->
+  <div class="card" data-aba="sorteio" id="cardDia" style="border:2px solid #9db4d8">
+    <h2>🎉 Modo dia do Bingão</h2>
+    <div id="diaStatus" style="font-size:14px;margin-bottom:8px"></div>
+    <div class="linha"><div><label>Fiados ainda não pagos ficam CANCELADOS a partir de</label><input type="datetime-local" id="diaCorte" onchange="salvarCorteDia()"></div></div>
+    <button id="diaBtn" class="b-ouro" onclick="alternarDia()">Ligar modo dia do Bingão</button>
+    <div style="font-size:12px;color:#9db4d8;margin-top:6px">Com o modo ligado, a conferência passa a valer também para as cartelas que estão nos lotes dos vendedores e equipes sem venda registrada (<b>VENDA DO DIA</b>) e para as <b>cartelas de reposição</b> entregues abaixo. Sobras que não foram entregues a ninguém não valem. Fiado não pago até o horário acima fica <b>CANCELADO</b>.</div>
+  </div>
+
+  <div class="card" data-aba="sorteio">
+    <h2>📦 Cartelas de reposição</h2>
+    <div style="font-size:13px;color:#9db4d8;margin-bottom:6px">Sobras (devolvidas ou nunca entregues) que você entrega no dia a um vendedor ou equipe. Elas contam na venda do dia de quem recebeu, com a observação <b>(Reposição)</b>.</div>
+    <div class="linha"><div><label>Entregar para</label><select id="repDest"></select></div></div>
+    <div class="linha"><div><label>Números das cartelas (separe por vírgula; faixa com hífen)</label><input id="repNums" placeholder="Ex.: 37, 152, 980-985" onkeydown="if(event.key==='Enter')entregarReposicao()"></div></div>
+    <button class="b-azul" onclick="entregarReposicao()">Entregar reposição</button>
+    <div id="msgRep" class="msg"></div>
+    <div id="repLista" style="margin-top:8px"></div>
+  </div>
+
+  <div class="card" data-aba="sorteio">
+    <h2>🧾 Prestação de contas do dia</h2>
+    <div id="diaPrest"></div>
+  </div>
+
   <div class="card" data-aba="sorteio" style="border:2px solid #ffd24a">
     <h2>🎯 Números sorteados</h2>
     <div class="linha">
@@ -531,6 +585,32 @@ td:first-child,th:first-child{text-align:left}
 </div>
 </div>
 
+<div id="modal2Via" style="position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:61;display:none;align-items:flex-start;justify-content:center;padding:16px;overflow:auto">
+  <div style="background:#14305f;border-radius:14px;padding:16px;width:100%;max-width:520px;margin:auto">
+    <div style="font-size:17px;color:#ffd24a;margin-bottom:6px"><b>🖨 2ª via da cartela <span id="v2Num"></span></b></div>
+    <div id="v2Info" style="font-size:13px;margin-bottom:8px"></div>
+    <div id="v2Form">
+      <div id="v2Recibo">
+        <label>Código do recibo (rodapé do comprovante, ex.: 125-K3F9A)</label><input id="v2Cod" autocomplete="off" placeholder="Código do recibo">
+        <label style="margin-top:8px;display:block">ou o telefone do comprador (se o cliente não tiver o código)</label><input id="v2Tel" inputmode="tel" placeholder="DDD + número">
+      </div>
+      <div id="v2Manual" style="display:none">
+        <div style="font-size:12px;color:#ffb74d;margin-bottom:6px">Venda do dia: o sistema não tem os dados do comprador. Digite como está no recibo.</div>
+        <label>Nome do comprador</label><input id="v2Nome" maxlength="60">
+        <label style="margin-top:8px;display:block">Telefone</label><input id="v2TelM" inputmode="tel" placeholder="DDD + número">
+      </div>
+      <button class="b-ouro" style="width:100%;margin-top:10px" onclick="gerar2Via()">Gerar 2ª via</button>
+    </div>
+    <div id="v2Msg" class="msg"></div>
+    <img id="v2Img" alt="2ª via" style="width:100%;display:none;border-radius:8px;margin-top:8px">
+    <div id="v2Acoes" style="display:none;margin-top:8px">
+      <button class="b-ouro" onclick="compartilhar2Via()">📤 Enviar / Compartilhar</button>
+      <button class="b-azul" onclick="baixar2Via()">⬇️ Baixar imagem</button>
+      <button class="b-cinza" onclick="imprimir2Via()">🖨 Imprimir</button>
+    </div>
+    <button class="b-cinza" style="width:100%;margin-top:8px" onclick="fechar2Via()">Fechar</button>
+  </div>
+</div>
 <div id="modalForma" style="position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:60;display:none;align-items:center;justify-content:center;padding:20px">
   <div style="background:#14305f;border-radius:14px;padding:16px;width:100%;max-width:340px">
     <div style="font-size:16px;color:#ffd24a;margin-bottom:6px"><b>Como foi pago?</b></div>
@@ -592,8 +672,14 @@ function inicioMes(){ const d=new Date(); d.setHours(0,0,0,0); d.setDate(1); ret
 function msg(id,t){ const e=document.getElementById(id); e.textContent=t; clearTimeout(e._t); e._t=setTimeout(()=>{e.textContent=''},6000); }
 function erroDb(e){ alert('Erro ao gravar: '+(e&&e.message?e.message:e)); }
 
-function entrar(){
-  if(document.getElementById('senha').value==='jd123'){
+function sairPainel(){
+  if(!confirm('Sair do Painel do Gerente?')) return;
+  try{ localStorage.removeItem('jd_adm_logado'); }catch(e){}
+  location.reload();   // volta para a tela de senha e desliga tudo
+}
+function entrar(auto){
+  if(auto===true || document.getElementById('senha').value==='jd123'){
+    try{ localStorage.setItem('jd_adm_logado','1'); }catch(e){}   // lembra o login até tocar em "Sair"
     document.getElementById('telaLogin').classList.add('oculto');
     document.getElementById('painel').classList.remove('oculto');
     escutar();
@@ -629,23 +715,145 @@ function escutarAmbiente(){
   o(B()+'/checklist',s=>{ checklist=s.val()||{}; renderChecklist(); });
   o(B()+'/desistencias',s=>{ desistencias=s.val()||{}; desenhar(); });
   o(B()+'/conflitos',s=>{ conflitos=s.val()||{}; desenhar(); });
-  o(B()+'/cartelas',s=>{ cartelas=s.val()||{}; desenhar(); });
+  cartelasBase=null;
+  o(B()+'/cartelas',s=>{ const novo=s.val()||{}; verificarNovasVendas(novo); cartelas=novo; desenhar(); });
   o(B()+'/acertos',s=>{ prestacoes=s.val()||{}; renderPrestacao(); try{ renderEquipes(); }catch(e){} });
   if(AMB==='treino') o('equipeVendasTreino/lotes',s=>{ lotesTreino=s.val()||{}; desenhar(); });
   o(B()+'/lotesEquipe',s=>{ lotesEquipe=s.val()||{}; desenhar(); });
+  o(B()+'/diaBingao',s=>{ diaB=s.val()||{}; renderSorteio(); conferirCartela(); });
+  o(B()+'/reposicao',s=>{ reposicao=s.val()||{}; renderSorteio(); conferirCartela(); });
+  o(B()+'/segundaVia',s=>{ segundaVia=s.val()||{}; renderSorteio(); conferirCartela(); });
   escutarSorteio();
 }
+/* ---------- ALERTA DE VENDA ----------
+   Enquanto este painel estiver aberto (mesmo minimizado), avisa com som, aviso na tela
+   e notificação do aparelho sempre que entrar uma venda nova. */
+let cartelasBase=null;   // cartelas já conhecidas; null = ainda carregando (não avisa o que já existia)
+function alertaLigado(){ try{ return localStorage.getItem('jd_alerta_venda')==='1'; }catch(e){ return false; } }
+function marcarBotaoAlerta(){
+  const b=document.getElementById('btnAlerta'); if(!b) return;
+  const on=alertaLigado();
+  b.textContent=on?'🔔 Alerta ligado':'🔕 Alerta de venda';
+  b.classList.toggle('b-ouro',on); b.classList.toggle('b-cinza',!on);
+}
+let somCtx=null;
+function tocarSom(){
+  try{
+    somCtx=somCtx||new (window.AudioContext||window.webkitAudioContext)();
+    if(somCtx.state==='suspended') somCtx.resume();
+    const t=somCtx.currentTime;
+    [[880,0],[1175,0.18],[1568,0.36]].forEach(([f,d])=>{
+      const o=somCtx.createOscillator(), g=somCtx.createGain();
+      o.type='sine'; o.frequency.value=f;
+      g.gain.setValueAtTime(0.0001,t+d); g.gain.exponentialRampToValueAtTime(0.35,t+d+0.02); g.gain.exponentialRampToValueAtTime(0.0001,t+d+0.3);
+      o.connect(g); g.connect(somCtx.destination); o.start(t+d); o.stop(t+d+0.32);
+    });
+  }catch(e){}
+}
+async function alternarAlerta(){
+  if(alertaLigado()){
+    try{ localStorage.setItem('jd_alerta_venda','0'); }catch(e){}
+    marcarBotaoAlerta(); return;
+  }
+  try{ localStorage.setItem('jd_alerta_venda','1'); }catch(e){}
+  marcarBotaoAlerta();
+  tocarSom();   // o clique libera o som no navegador
+  let txt='🔔 Alerta de venda LIGADO.\n\nEnquanto este painel estiver aberto (pode ficar minimizado), você ouvirá um som e verá um aviso a cada venda nova.';
+  if('Notification' in window){
+    let p=Notification.permission;
+    if(p==='default'){ try{ p=await Notification.requestPermission(); }catch(e){} }
+    if(p==='denied') txt+='\n\n⚠️ As notificações do aparelho estão bloqueadas para este site. Para recebê-las, libere em: cadeado ao lado do endereço ➜ Notificações ➜ Permitir.';
+  }
+  alert(txt);
+}
+function mostrarAvisoVenda(titulo,corpo){
+  const box=document.getElementById('avisosVenda'); if(!box) return;
+  const d=document.createElement('div');
+  d.style.cssText='pointer-events:auto;background:#1f8a3b;color:#fff;border-radius:12px;padding:12px 14px;box-shadow:0 6px 18px rgba(0,0,0,.45);cursor:pointer;font-size:14px';
+  d.innerHTML='<b style="font-size:16px">'+esc(titulo)+'</b><div style="margin-top:3px;white-space:pre-line">'+esc(corpo)+'</div>';
+  d.onclick=()=>d.remove();
+  box.prepend(d);
+  setTimeout(()=>d.remove(),15000);
+}
+async function notificarAparelho(titulo,corpo){
+  if(!('Notification' in window) || Notification.permission!=='granted') return;
+  const op={body:corpo, icon:'/icone-vendas-192.png', badge:'/icone-vendas-192.png', tag:'venda-'+Date.now(), vibrate:[200,100,200]};
+  try{
+    const reg=navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+    if(reg){ await reg.showNotification(titulo,op); return; }
+  }catch(e){}
+  try{ new Notification(titulo,op); }catch(e){}
+}
+function verificarNovasVendas(novo){
+  if(cartelasBase===null){ cartelasBase=novo; return; }   // primeira carga: só guarda
+  const antes=cartelasBase; cartelasBase=novo;
+  if(!alertaLigado()) return;
+  const vendas=[];
+  Object.keys(novo).forEach(n=>{
+    const c=novo[n], a=antes[n];
+    if(!c || c.status==='devolvida' || c.teste) return;
+    if(a && a.status!=='devolvida') return;   // já era vendida
+    vendas.push({n, c});
+  });
+  if(!vendas.length) return;
+  const amb=AMB==='treino'?' (TREINAMENTO)':'';
+  let titulo, corpo;
+  if(vendas.length===1){
+    const {n,c}=vendas[0];
+    titulo='💰 Nova venda'+amb+'!';
+    corpo='Cartela '+n+' • '+moeda(c.valor)+(c.pagamento?' • '+c.pagamento:'')+'\nVendedor: '+(c.vendedorNome||'-')+(c.comprador?'\nComprador: '+c.comprador:'');
+  } else {
+    const tot=vendas.reduce((s,v)=>s+(Number(v.c.valor)||0),0);
+    const quem=[...new Set(vendas.map(v=>v.c.vendedorNome||'-'))];
+    titulo='💰 '+vendas.length+' vendas novas'+amb+'!';
+    corpo='Total: '+moeda(tot)+'\nVendedor'+(quem.length>1?'es':'')+': '+quem.slice(0,4).join(', ')+(quem.length>4?'…':'');
+  }
+  tocarSom();
+  try{ if(navigator.vibrate) navigator.vibrate([200,100,200]); }catch(e){}
+  mostrarAvisoVenda(titulo,corpo);
+  if(document.hidden || !document.hasFocus()) notificarAparelho(titulo,corpo);
+}
+document.addEventListener('DOMContentLoaded',marcarBotaoAlerta);
+
+/* ---------- INSTALAR O PAINEL COMO APP ---------- */
+function painelInstalado(){ return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone===true; }
+function instalarPainel(){
+  if(painelInstalado()){ alert('✅ O painel já está aberto como aplicativo.'); return; }
+  if(window.jdInstalarAgora && window.jdInstalarAgora()) return;
+  const ua=navigator.userAgent;
+  let t;
+  if(/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints>1)) t='📲 Para instalar no iPhone/iPad:\n\n1. Abra este painel no SAFARI.\n2. Toque no botão Compartilhar (quadrado com seta para cima ⬆️).\n3. Toque em "Adicionar à Tela de Início".\n4. Toque em "Adicionar".\n\nO ícone "JD Gerente" vai aparecer na tela do celular.';
+  else if(/Android/i.test(ua)) t='📲 Para instalar no Android:\n\n1. Abra este painel no CHROME.\n2. Toque nos 3 pontinhos ⋮ (canto de cima, à direita).\n3. Toque em "Instalar app" ou "Adicionar à tela inicial".\n4. Confirme em "Instalar".\n\nO ícone "JD Gerente" vai aparecer na tela do celular.';
+  else t='📲 Para instalar no computador:\n\n1. Use o Google Chrome ou o Microsoft Edge.\n2. Na barra de endereço, à direita, clique no ícone de instalar (um monitor com uma seta ⬇️).\n   Ou: menu ⋮ ➜ "Transmitir, salvar e compartilhar" ➜ "Instalar página como app" (Chrome)\n   ou menu ⋯ ➜ "Aplicativos" ➜ "Instalar este site como um aplicativo" (Edge).\n3. Clique em "Instalar".\n\nO "JD Gerente" vai abrir numa janela própria e ganhar atalho na área de trabalho.';
+  alert(t);
+}
+function ehIOS(){ const ua=navigator.userAgent; return /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints>1); }
+// Igual ao app do vendedor: o botão só aparece quando o navegador deixa instalar
+// (no iPhone, que nunca avisa, aparece enquanto não estiver aberto como app). Depois de instalado, some.
+function atualizarBotaoInstalar(){
+  const b=document.getElementById('btnInstalarAdm'); if(!b) return;
+  const pode=!painelInstalado() && ((window.jdPodeInstalar && window.jdPodeInstalar()) || ehIOS());
+  b.style.display=pode?'':'none';
+}
+document.addEventListener('DOMContentLoaded',atualizarBotaoInstalar);
+addEventListener('jd-instalavel',atualizarBotaoInstalar);
+addEventListener('jd-instalado',atualizarBotaoInstalar);
+
 function trocarAmbiente(a){
   if(a==='treino' && config.treinamentoEncerrado){ alert('O treinamento foi encerrado. Para voltar a usá-lo, reabra o treinamento na aba Config.'); return; }
   if(a===AMB) return;
   AMB=a; try{ localStorage.setItem('jd_adm_amb',a); }catch(e){}
-  checklist={}; cartelas={}; despesas={}; desistencias={}; conflitos={}; prestacoes={}; matriz={}; lotesTreino={}; lotesEquipe={}; sorteio={numeros:'',max:75};
+  checklist={}; cartelas={}; despesas={}; desistencias={}; conflitos={}; prestacoes={}; matriz={}; lotesTreino={}; lotesEquipe={}; sorteio={numeros:'',max:75}; diaB={}; reposicao={}; segundaVia={};
   filtrarVendedores(); marcarAmbienteUI(); escutarAmbiente(); desenhar();
   window.scrollTo(0,0);
 }
 function marcarAmbienteUI(){
   const enc=!!config.treinamentoEncerrado;
-  if(AMB==='treino' && enc){ AMB='real'; try{ localStorage.setItem('jd_adm_amb','real'); }catch(e){} filtrarVendedores(); }
+  if(AMB==='treino' && enc){   // treinamento encerrado: passa a LER e GRAVAR no REAL (antes só trocava a gravação e a tela continuava lendo o treino)
+    AMB='real'; try{ localStorage.setItem('jd_adm_amb','real'); }catch(e){}
+    checklist={}; cartelas={}; despesas={}; desistencias={}; conflitos={}; prestacoes={}; matriz={}; lotesTreino={}; lotesEquipe={}; sorteio={numeros:'',max:75}; diaB={}; reposicao={}; segundaVia={};
+    filtrarVendedores(); escutarAmbiente();
+  }
   const bt=document.getElementById('ambTreino'), br=document.getElementById('ambReal'), bn=document.getElementById('ambBanner');
   if(!bt) return;
   bt.style.display=enc?'none':'';
@@ -875,16 +1083,39 @@ function faixaOcupada(de,ate){
   for(const k in lotesEquipe) for(const l of lotesEquipeDe(k)) if(de<=l.ate && ate>=l.de) return 'o lote '+l.de+' a '+l.ate+' da equipe '+((lotesEquipe[k][l.key]||{}).equipe||k);
   return '';
 }
+// Mesma verificação, mas lendo o BANCO na hora (não confia só no que está na tela) — impede entregar a mesma cartela duas vezes
+async function faixaOcupadaBanco(de,ate){
+  const [sv,st,se]=await Promise.all([
+    db.ref('equipeVendas/vendedores').once('value'),
+    AMB==='treino' ? db.ref('equipeVendasTreino/lotes').once('value') : Promise.resolve(null),
+    db.ref(B()+'/lotesEquipe').once('value')]);
+  const vs=sv.val()||{}, lt=st?(st.val()||{}):null, le=se.val()||{};
+  const bate=l=>l && de<=Number(l.ate) && ate>=Number(l.de);
+  for(const vid in vs){ const v=vs[vid]; if(!v || ((v.ambiente==='treino')?'treino':'real')!==AMB) continue;
+    const ls=AMB==='treino'?(lt[vid]||{}):(v.lotes||{});
+    for(const k in ls) if(bate(ls[k])) return 'o lote '+ls[k].de+' a '+ls[k].ate+' de '+(v.nome||vid); }
+  for(const k in le) for(const x in (le[k]||{})){ const l=le[k][x]; if(bate(l)) return 'o lote '+l.de+' a '+l.ate+' da equipe '+(l.equipe||k); }
+  return '';
+}
+let entregando=false;   // evita gravar duas vezes com toque duplo no botão
 // Quantas cartelas das faixas já têm registro (vendida, fiado ou devolvida) — o resto ainda está "com" o dono do lote
 function usadasNasFaixas(ls){ let u=0; Object.keys(cartelas).forEach(n=>{ const x=Number(n); if(cartelas[n] && ls.some(l=>x>=l.de&&x<=l.ate)) u++; }); return u; }
 function totalFaixas(ls){ return ls.reduce((s,l)=>s+(l.ate-l.de+1),0); }
-function entregarLoteEquipe(k,nome){
-  const de=parseInt(document.getElementById('eqde_'+k).value,10), ate=parseInt(document.getElementById('eqate_'+k).value,10);
+async function entregarLoteEquipe(k,nome){
+  if(entregando) return;
+  const de=numCartelaCampo('eqde_'+k), ate=de?numCartelaCampo('eqate_'+k):0;
   if(!(de>0)||!(ate>=de)){ alert('Informe a faixa: número inicial e final (final maior ou igual ao inicial).'); return; }
   const oc=faixaOcupada(de,ate); if(oc){ alert('Essa faixa se sobrepõe a '+oc+'.'); return; }
   if(!confirm('Entregar as cartelas '+de+' a '+ate+' ('+(ate-de+1)+') para a equipe '+nome+'?\n\nQualquer membro da equipe poderá vender essas cartelas.')) return;
-  db.ref(B()+'/lotesEquipe/'+k).push({de:de,ate:ate,data:Date.now(),equipe:nome})
-    .then(()=>{ document.getElementById('eqde_'+k).value=''; document.getElementById('eqate_'+k).value=''; }).catch(erroDb);
+  entregando=true;
+  try{
+    const oc2=await faixaOcupadaBanco(de,ate);
+    if(oc2){ alert('Não entregue: essa faixa já foi entregue — se sobrepõe a '+oc2+'.\n\nSe a tela não mostra esse lote, recarregue a página (F5).'); return; }
+    await db.ref(B()+'/lotesEquipe/'+k).push({de:de,ate:ate,data:Date.now(),equipe:nome});
+    document.getElementById('eqde_'+k).value=''; document.getElementById('eqate_'+k).value='';
+    alert('✅ Lote '+de+' a '+ate+' entregue para a equipe '+nome+'.');
+  }catch(e){ erroDb(e); }
+  finally{ entregando=false; }
 }
 function removerLoteEquipe(k,key){
   const l=(lotesEquipe[k]||{})[key]; if(!l) return;
@@ -894,7 +1125,7 @@ function removerLoteEquipe(k,key){
   db.ref(B()+'/lotesEquipe/'+k+'/'+key).remove().catch(erroDb);
 }
 function devolverEquipe(k,nome){
-  const n=parseInt(document.getElementById('eqdev_'+k).value,10);
+  const n=numCartelaCampo('eqdev_'+k);
   if(!(n>0)){ alert('Informe o número da cartela devolvida.'); return; }
   if(!lotesEquipeDe(k).some(l=>n>=l.de&&n<=l.ate)){ alert('A cartela '+n+' não está nos lotes da equipe '+nome+'.'); return; }
   db.ref(B()+'/cartelas/'+n).transaction(atual=>{
@@ -932,11 +1163,15 @@ function renderLotesEquipes(){
 }
 
 function entregarLote(id){
-  const de=parseInt(document.getElementById('de_'+id).value,10);
-  const ate=parseInt(document.getElementById('ate_'+id).value,10);
+  const de=numCartelaCampo('de_'+id);
+  const ate=de?numCartelaCampo('ate_'+id):0;
   if(!(de>0)||!(ate>=de)){ alert('Informe a faixa: número inicial e final (final maior ou igual ao inicial).'); return; }
   const oc=faixaOcupada(de,ate); if(oc){ alert('Essa faixa se sobrepõe a '+oc+'.'); return; }
-  db.ref(lotesPath(id)).push({de:de,ate:ate,data:Date.now()}).catch(erroDb);
+  if(entregando) return; entregando=true;
+  faixaOcupadaBanco(de,ate).then(oc2=>{
+    if(oc2){ alert('Não entregue: essa faixa já foi entregue — se sobrepõe a '+oc2+'.\n\nSe a tela não mostra esse lote, recarregue a página (F5).'); return; }
+    return db.ref(lotesPath(id)).push({de:de,ate:ate,data:Date.now()});
+  }).catch(erroDb).finally(()=>{ entregando=false; });
 }
 function removerLote(id,key){
   const l=lotesRaw(id)[key];
@@ -946,7 +1181,7 @@ function removerLote(id,key){
   db.ref(lotesPath(id)+'/'+key).remove().catch(erroDb);
 }
 function devolver(id){
-  const n=parseInt(document.getElementById('dev_'+id).value,10);
+  const n=numCartelaCampo('dev_'+id);
   if(!(n>0)){ alert('Informe o número da cartela devolvida.'); return; }
   if(!lotesDe(id).some(l=>n>=l.de&&n<=l.ate)){ alert('A cartela '+n+' não está nos lotes deste vendedor.'); return; }
   db.ref(B()+'/cartelas/'+n).transaction(atual=>{
@@ -998,6 +1233,21 @@ function receberFiado(n){
       return ref.update({pagamento:f, pagoEm:Date.now(), eraFiado:true});
     }).catch(erroDb);
   });
+}
+function alterarDataFiado(n){
+  const c=cartelas[n];
+  if(!c||c.pagamento!=='Fiado'){ alert('Essa cartela não está como fiado.'); return; }
+  const r=prompt('Nova data prevista de pagamento da cartela '+n+' ('+(c.comprador||'')+')\nData atual: '+fmtData(c.dataPrevista)+'\n\nDigite no formato DD/MM/AAAA (ou DD/MM para este ano):', c.dataPrevista?fmtData(c.dataPrevista):'');
+  if(r===null) return;
+  const m=r.trim().match(/^(\d{1,2})[\/\-.](\d{1,2})(?:[\/\-.](\d{2,4}))?$/);
+  if(!m){ alert('Data inválida. Use DD/MM/AAAA, por exemplo 15/12/2026.'); return; }
+  let a=m[3]?Number(m[3]):new Date().getFullYear(); if(a<100) a+=2000;
+  const d=new Date(a,Number(m[2])-1,Number(m[1]));
+  if(d.getDate()!==Number(m[1]) || d.getMonth()!==Number(m[2])-1){ alert('Essa data não existe.'); return; }
+  const iso=a+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  if(iso===c.dataPrevista) return;
+  if(!confirm('Alterar a data prevista da cartela '+n+' de '+fmtData(c.dataPrevista)+' para '+fmtData(iso)+'?')) return;
+  db.ref(B()+'/cartelas/'+n+'/dataPrevista').set(iso).catch(erroDb);
 }
 function desistirFiado(n){
   const c=cartelas[n];
@@ -1080,6 +1330,7 @@ function desenhar(){
       +'<small>'+esc(c.telefone)+' • vendedor '+esc(c.vendedorNome)+(c.comunidade?' • 📍 '+esc(c.comunidade):'')+' • Previsto: <span class="'+(atr?'atraso':'')+'">'+esc(fmtData(c.dataPrevista))+(atr?' (ATRASADO)':'')+'</span></small></div>'
       +'<div><button class="b-ouro b-peq" onclick="receberFiado(\''+esc(x.n)+'\')">💰 Recebido</button>'
       +'<button class="b-cinza b-peq" onclick="desistirFiado(\''+esc(x.n)+'\')">↩️ Desistência</button>'
+      +'<button class="b-cinza b-peq" onclick="alterarDataFiado(\''+esc(x.n)+'\')">📅 Alterar data</button>'
       +'<a class="b-azul b-peq" style="display:inline-block;text-decoration:none;color:#fff;border-radius:8px;padding:6px 10px;font-size:12px" target="_blank" href="https://wa.me/'+tel+'">WhatsApp</a></div></div>';
   }).join('') || '<div style="color:#9db4d8">Nenhum fiado pendente.</div>';
   const dk=Object.keys(desistencias).filter(k=>desistencias[k]).sort((p,q)=>desistencias[q].desistiuEm-desistencias[p].desistiuEm).slice(0,20);
@@ -1103,7 +1354,14 @@ function desenhar(){
       +'<button class="b-verm b-peq" onclick="excluirVendedor(\''+id+'\')">Excluir</button></div></div>'
       +'<div style="display:flex;gap:10px;align-items:center;margin:8px 0">'+(cd.foto?'<img src="'+esc(cd.foto)+'" style="width:64px;height:64px;object-fit:cover;border-radius:8px">':'')+'<div style="font-size:12px;color:#9db4d8">'+esc(cd.nomeCompleto||'')+'<br>RG: '+esc(cd.rg||'-')+' • Tel: '+esc(cd.telefone||'-')+'<br>'+esc(cd.endereco||'')+'</div></div>'
       +'<div style="font-size:13px;color:#9db4d8;margin:6px 0">Entregues '+s.ent+' • Vendidas '+s.vend+' • Devolvidas '+s.dev+' • Comigo '+s.comigo+(v.grupo && lotesEquipeDe(chaveEquipe(v.grupo)).length?' • <span style="color:#ffd24a">também vende o lote da equipe '+esc(v.grupo)+'</span>':'')+'</div>'
-      +'<div>'+(lotesDe(id).map(l=>'<span class="tag">'+l.de+' a '+l.ate+' <a href="#" style="color:#ff8a80;text-decoration:none" onclick="removerLote(\''+id+'\',\''+l.key+'\');return false">✕</a></span>').join('')||'<span style="font-size:13px;color:#9db4d8">Sem lotes</span>')+'</div>'
+      +'<div>'+(lotesDe(id).map(l=>'<span class="tag">'+l.de+' a '+l.ate+' <a href="#" style="color:#ff8a80;text-decoration:none" onclick="removerLote(\''+id+'\',\''+l.key+'\');return false">✕</a></span>').join('')||'<span style="font-size:13px;color:#9db4d8">'+(v.grupo && lotesEquipeDe(chaveEquipe(v.grupo)).length?'Sem lote individual':'Sem lotes')+'</span>')+'</div>'
+      +(function(){ const le=v.grupo?lotesEquipeDe(chaveEquipe(v.grupo)):[]; if(!le.length) return '';
+          let usadas=0, minhas=0, meuFiado=0;
+          Object.keys(cartelas).forEach(n=>{ const x=Number(n), c=cartelas[n]; if(!c || !le.some(l=>x>=l.de&&x<=l.ate)) return; usadas++;
+            if(c.vendedorId===id && c.status!=='devolvida'){ if(c.pagamento==='Fiado') meuFiado++; else minhas++; } });
+          const disp=Math.max(0,totalFaixas(le)-usadas);
+          return '<div style="margin-top:6px;font-size:13px;color:#ffd24a">👥 Lote da equipe '+esc(v.grupo)+': '+le.map(l=>'<span class="tag" style="background:#5a3d00">'+l.de+' a '+l.ate+'</span>').join(' ')
+            +' <span style="color:#9db4d8">• disponíveis na equipe <b style="color:#fff">'+disp+'</b> • vendidas por '+esc(v.nome)+' <b style="color:#fff">'+minhas+'</b>'+(meuFiado?' <span style="color:#ffb74d">(+'+meuFiado+' fiado)</span>':'')+'</span></div>'; })()
       +'<div class="linha"><div><label>Lote: do nº</label><input id="de_'+id+'" inputmode="numeric"></div><div><label>até o nº</label><input id="ate_'+id+'" inputmode="numeric"></div></div>'
       +'<button class="b-azul" onclick="entregarLote(\''+id+'\')">Entregar lote</button>'
       +'<div class="linha"><div><label>Devolução: nº da cartela</label><input id="dev_'+id+'" inputmode="numeric"></div></div>'
@@ -1115,9 +1373,28 @@ function desenhar(){
   try{ renderLotesEquipes(); }catch(e){ console.error(e); }
 
   const rank=ids.slice().sort((a,b)=>st[b].mes-st[a].mes||st[b].vend-st[a].vend);
-  document.getElementById('tabela').innerHTML = rank.map(id=>{ const s=st[id];
-    return '<tr><td>'+esc(vendedores[id].nome)+'</td><td>'+s.ent+'</td><td><b>'+s.vend+'</b></td><td style="color:#ffb74d">'+s.res+'</td><td>'+s.dev+'</td><td>'+s.comigo+'</td><td>'+s.hoje+'</td><td>'+s.sem+'</td><td>'+s.mes+'</td><td>'+moeda(s.valor)+'</td><td style="color:#ffb74d">'+moeda(s.fiado)+'</td><td>'+moeda(s.valor*pctCom()/100)+'</td><td style="color:#ffb74d">'+moeda(s.fiado*pctCom()/100)+'</td></tr>';
-  }).join('');
+  const linhaDes=(nome,s,estilo)=>'<tr'+(estilo||'')+'><td>'+nome+'</td><td>'+s.ent+'</td><td><b>'+s.vend+'</b></td><td style="color:#ffb74d">'+s.res+'</td><td>'+s.dev+'</td><td>'+s.comigo+'</td><td>'+s.hoje+'</td><td>'+s.sem+'</td><td>'+s.mes+'</td><td>'+moeda(s.valor)+'</td><td style="color:#ffb74d">'+moeda(s.fiado)+'</td><td>'+moeda(s.valor*pctCom()/100)+'</td><td style="color:#ffb74d">'+moeda(s.fiado*pctCom()/100)+'</td></tr>';
+  // 1) individuais (sem equipe)
+  const indiv=rank.filter(id=>!grupoDe(id));
+  document.getElementById('tabela').innerHTML = indiv.map(id=>linhaDes(esc(vendedores[id].nome),st[id])).join('')
+    || '<tr><td colspan="13" style="color:#9db4d8">Nenhum vendedor individual.</td></tr>';
+  // 2) equipes: total (lote da equipe + lotes dos membros) e, abaixo, cada membro
+  { const eqs={};
+    rank.filter(id=>grupoDe(id)).forEach(id=>{ const k=chaveEquipe(grupoDe(id)); (eqs[k]=eqs[k]||{nome:grupoDe(id),membros:[]}).membros.push(id); });
+    Object.keys(lotesEquipe).forEach(k=>{ if(!eqs[k]){ const l=lotesEquipeDe(k)[0]; if(l) eqs[k]={nome:(lotesEquipe[k][l.key]||{}).equipe||k,membros:[]}; } });
+    const tot={};
+    Object.keys(eqs).forEach(k=>{ const t={ent:0,vend:0,res:0,dev:0,comigo:0,hoje:0,sem:0,mes:0,valor:0,fiado:0};
+      eqs[k].membros.forEach(id=>{ const s=st[id]; ['ent','vend','res','dev','comigo','hoje','sem','mes','valor','fiado'].forEach(c=>{ t[c]+=s[c]||0; }); });
+      const ls=lotesEquipeDe(k), te=totalFaixas(ls);
+      t.ent+=te; t.comigo+=Math.max(0,te-usadasNasFaixas(ls));
+      Object.keys(cartelas).forEach(n=>{ const c=cartelas[n]; if(c && c.status==='devolvida' && c.equipeKey===k && !st[c.vendedorId]) t.dev++; });   // devolvidas do lote da equipe
+      tot[k]=t; });
+    const ord=Object.keys(eqs).sort((a,b)=>tot[b].mes-tot[a].mes||tot[b].vend-tot[a].vend);
+    document.getElementById('tabelaEq').innerHTML = ord.map(k=>
+      linhaDes('<b>👥 '+esc(eqs[k].nome)+'</b> <span style="font-size:11px;color:#9db4d8">('+eqs[k].membros.length+' membro'+(eqs[k].membros.length===1?'':'s')+')</span>',tot[k],' style="background:#3a2a00;color:#ffd24a"')
+      +eqs[k].membros.map(id=>linhaDes('<span style="padding-left:14px;color:#cfe0ff">↳ '+esc(vendedores[id].nome)+'</span>',st[id],' style="font-size:13px"')).join('')
+    ).join('') || '<tr><td colspan="13" style="color:#9db4d8">Nenhuma equipe ainda.</td></tr>';
+  }
 
   const ck=Object.keys(conflitos).filter(k=>conflitos[k]);
   document.getElementById('cardConflitos').style.display=ck.length?'block':'none';
@@ -1132,7 +1409,7 @@ function desenhar(){
 function itemFeed(x){
     const d=new Date(x.c.ts);
     return '<div class="item"><div><b>Cartela '+esc(x.n)+'</b> - '+esc(x.c.comprador)+'<small>'+esc(x.c.telefone)+' • '+esc(x.c.vendedorNome)+' • <b>'+esc(x.c.pagamento||'sem forma')+(x.c.pagamento==='Fiado'?' (prev. '+esc(fmtData(x.c.dataPrevista))+')':'')+'</b> • '+NOMEFASE[faseDe(x.c,limites())]+' • '+d.toLocaleDateString('pt-BR')+' '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+' • 📍 '+esc(x.c.comunidade||'sem comunidade')+'</small></div>'
-      +'<div style="text-align:right;white-space:nowrap;padding-left:8px">'+moeda(x.c.valor)+'<br><a href="#" style="color:#ffd24a;font-size:12px" onclick="alterarPagamento(\''+esc(x.n)+'\');return false">alterar pgto</a><br><a href="#" style="color:#ffd24a;font-size:12px" onclick="alterarComunidade(\''+esc(x.n)+'\');return false">alterar local</a><br><a href="#" style="color:#ff8a80;font-size:12px" onclick="estornar(\''+esc(x.n)+'\');return false">estornar</a></div></div>';
+      +'<div style="text-align:right;white-space:nowrap;padding-left:8px">'+moeda(x.c.valor)+'<br><a href="#" style="color:#ffd24a;font-size:12px" onclick="alterarPagamento(\''+esc(x.n)+'\');return false">alterar pgto</a><br>'+(x.c.pagamento==='Fiado'?'<a href="#" style="color:#ffd24a;font-size:12px" onclick="alterarDataFiado(\''+esc(x.n)+'\');return false">alterar data</a><br>':'')+'<a href="#" style="color:#ffd24a;font-size:12px" onclick="alterarComunidade(\''+esc(x.n)+'\');return false">alterar local</a><br><a href="#" style="color:#ff8a80;font-size:12px" onclick="estornar(\''+esc(x.n)+'\');return false">estornar</a></div></div>';
 }
 
 /* ---------- CONSULTA DE VENDAS (abre em outra tela) ---------- */
@@ -1293,8 +1570,9 @@ function diasEntre(a,b){
   return out;
 }
 // series: [{nome,cor,valores:[...], estilo?}] ; refs: [{valor,rotulo,cor}]
-function svgLinhas(dias,series,refs,metr,area){
-  const W=640,H=300,ml=54,mr=14,mt=14,mb=30, iw=W-ml-mr, ih=H-mt-mb;
+// rot (opcional): função (serie, ultimoValor, somaDosUltimos) => texto escrito na PONTA de cada linha
+function svgLinhas(dias,series,refs,metr,area,rot){
+  const W=rot?820:640,H=300,ml=54,mr=rot?200:14,mt=14,mb=30, iw=W-ml-mr, ih=H-mt-mb;
   let max=0; series.forEach(se=>se.valores.forEach(v=>{ if(v>max)max=v; })); (refs||[]).forEach(r=>{ if(r.valor>max)max=r.valor; });
   const sc=passoBonito(max), topo=sc.topo||1;
   const n=dias.length, X=i=>ml+(n<=1?iw/2:i*iw/(n-1)), Y=v=>mt+ih-(v/topo)*ih;
@@ -1316,6 +1594,14 @@ function svgLinhas(dias,series,refs,metr,area){
     if(r) se.valores.forEach((v,i)=>{ g+='<circle cx="'+X(i).toFixed(1)+'" cy="'+Y(v).toFixed(1)+'" r="'+r+'" fill="'+se.cor+'"><title>'+esc(se.nome)+' • '+fmtCurto(dias[i])+': '+fmtNum(v,metr)+'</title></circle>'; });
     else { const i=n-1; g+='<circle cx="'+X(i).toFixed(1)+'" cy="'+Y(se.valores[i]).toFixed(1)+'" r="4" fill="'+se.cor+'"><title>'+esc(se.nome)+': '+fmtNum(se.valores[i],metr)+'</title></circle>'; }
   });
+  if(rot && series.length){
+    const soma=series.reduce((a,se)=>a+(se.valores[n-1]||0),0);
+    const rs=series.map(se=>({y:Y(se.valores[n-1]||0)+4, cor:se.cor, txt:rot(se,se.valores[n-1]||0,soma)})).filter(r=>r.txt).sort((a,b)=>a.y-b.y);
+    const ALT=15;   // afasta rótulos que ficariam um em cima do outro
+    for(let i=1;i<rs.length;i++) if(rs[i].y-rs[i-1].y<ALT) rs[i].y=rs[i-1].y+ALT;
+    const lim=H-mb+4; if(rs.length && rs[rs.length-1].y>lim){ rs[rs.length-1].y=lim; for(let i=rs.length-2;i>=0;i--) if(rs[i].y>rs[i+1].y-ALT) rs[i].y=rs[i+1].y-ALT; }
+    rs.forEach(r=>{ g+='<text x="'+(X(n-1)+8).toFixed(1)+'" y="'+r.y.toFixed(1)+'" fill="'+r.cor+'" font-size="13" font-weight="bold">'+esc(r.txt)+'</text>'; });
+  }
   return g+'</svg>';
 }
 function legenda(series){ return '<div class="leg">'+series.map(se=>'<span><i style="background:'+se.cor+'"></i>'+esc(se.nome)+'</span>').join('')+'</div>'; }
@@ -1354,7 +1640,7 @@ function renderGraficos(){
     if(meta) refs.push({valor:metr==='v'?meta*preco:meta,rotulo:'Meta ('+meta+')',cor:'#4cd37b'});
   }
   const geral=[{nome:'Vendas pagas',cor:'#ffd24a',valores:serie(c=>c.pagamento!=='Fiado')},{nome:'Reservadas (fiado)',cor:'#ff9f1c',valores:serie(c=>c.pagamento==='Fiado')}];
-  document.getElementById('gcGeral').innerHTML=svgLinhas(dias,geral,refs,metr,true)
+  document.getElementById('gcGeral').innerHTML=svgLinhas(dias,geral,refs,metr,true,(se,v)=>v>0?fmtNum(v,metr):'')
     +legenda(geral.concat(refs.map(r=>({nome:r.rotulo,cor:r.cor}))));
   const tq=vend.length, tv=vend.reduce((a,c)=>a+(Number(c.valor)||0),0);
   let txt='Total: <b>'+tq+'</b> cartelas • <b>'+moeda(tv)+'</b>';
@@ -1369,14 +1655,14 @@ function renderGraficos(){
   formas.forEach((f,i)=>{ const cor=COR_PG[f]||PAL[(i+4)%PAL.length]; const val=serie(c=>(c.pagamento||'Não informado')===f);
     if(val[val.length-1]>0 || modo==='dia' && val.some(x=>x>0)){ sp.push({nome:f,cor:cor,valores:val});
       bp.push({nome:f,cor:cor,v:vend.filter(c=>(c.pagamento||'Não informado')===f).reduce((a,c)=>a+peso(c),0)}); } });
-  document.getElementById('gcPagto').innerHTML=svgLinhas(dias,sp,null,metr,false)+legenda(sp);
+  document.getElementById('gcPagto').innerHTML=svgLinhas(dias,sp,null,metr,false,(se,v,soma)=>v>0?se.nome+' '+fmtNum(v,metr)+(soma?' ('+Math.round(v/soma*100)+'%)':''):'')+legenda(sp);
   document.getElementById('gcPagtoBarras').innerHTML=barrasH(bp,metr);
   // 3) Vendedores
   const nomes={}; vend.forEach(c=>{ const k=c.vendedorId||c.vendedorNome||'?'; nomes[k]=c.vendedorNome||(vendedores[k]&&vendedores[k].nome)||'?'; });
   const tot={}; vend.forEach(c=>{ const k=c.vendedorId||c.vendedorNome||'?'; tot[k]=(tot[k]||0)+peso(c); });
   const ks=Object.keys(tot).sort((a,b)=>tot[b]-tot[a]);
   const sv=ks.slice(0,10).map((k,i)=>({nome:nomes[k],cor:PAL[i%PAL.length],valores:serie(c=>(c.vendedorId||c.vendedorNome||'?')===k)}));
-  document.getElementById('gcVend').innerHTML=svgLinhas(dias,sv,null,metr,false)+legenda(sv)
+  document.getElementById('gcVend').innerHTML=svgLinhas(dias,sv,null,metr,false,(se,v)=>v>0?(String(se.nome).length>12?String(se.nome).slice(0,11)+'…':se.nome)+' '+fmtNum(v,metr):'')+legenda(sv)
     +(ks.length>10?'<div style="font-size:12px;color:#9db4d8">Mostrando os 10 que mais venderam.</div>':'');
   { const mc={}; vend.forEach(c=>{ const nm=String(c.comunidade||'').trim(); const k=nm?norm(nm):''; const o=mc[k]||(mc[k]={nome:nm||'Não informada',v:0}); o.v+=peso(c); });
     const oc=Object.keys(mc).sort((a,b)=>mc[b].v-mc[a].v); const top=oc.slice(0,15);
@@ -1417,8 +1703,249 @@ function desfazerUltimo(){ const l=listaSorteados(); if(!l.length) return; l.pop
 function limparSorteio(){ if(!confirm('Apagar TODOS os números sorteados?')) return; salvarSorteio([]); }
 function salvarMax(){ const m=parseInt(document.getElementById('sxMax').value,10); if(m>=10 && m<=200) db.ref(B()+'/sorteio').update({max:m}).catch(erroDb); }
 
+/* ---------- MODO DIA DO BINGÃO ---------- */
+let diaB={}, reposicao={};
+function diaAtivo(){ return !!(diaB && diaB.ativo); }
+function corteDia(){ return Number(diaB && diaB.corte)||0; }
+function corteHora(){ const d=new Date(corteDia()); return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
+function fiadoCancelado(){ return diaAtivo() && corteDia()>0 && Date.now()>=corteDia(); }
+function corteSugerido(){ const d=new Date(); d.setHours(16,0,0,0); return d.getTime(); }
+function paraLocal(ts){ const d=new Date(ts), p=x=>String(x).padStart(2,'0'); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes()); }
+function alternarDia(){
+  if(diaAtivo()){
+    if(!confirm('Desligar o MODO DIA DO BINGÃO?\n\nA conferência volta a considerar só as vendas registradas no sistema. As reposições entregues continuam guardadas.')) return;
+    db.ref(B()+'/diaBingao').update({ativo:false}).catch(erroDb); return;
+  }
+  const v=document.getElementById('diaCorte').value, corte=v?new Date(v).getTime():corteSugerido();
+  if(!(corte>0)){ alert('Informe a data e a hora do corte dos fiados.'); return; }
+  if(!confirm('Ligar o MODO DIA DO BINGÃO?\n\n• Cartelas nos lotes dos vendedores/equipes sem venda registrada passam a valer como VENDA DO DIA.\n• Cartelas de reposição entregues valem para quem recebeu.\n• Fiados não pagos ficam CANCELADOS a partir de '+new Date(corte).toLocaleString('pt-BR')+'.')) return;
+  db.ref(B()+'/diaBingao').update({ativo:true,corte:corte,ligadoEm:Date.now()}).catch(erroDb);
+}
+function salvarCorteDia(){ const v=document.getElementById('diaCorte').value; if(!v) return; db.ref(B()+'/diaBingao').update({corte:new Date(v).getTime()}).catch(erroDb); }
+function nomeEquipeK(k){ const ls=lotesEquipeDe(k); const nm=ls.length&&(lotesEquipe[k][ls[0].key]||{}).equipe; if(nm) return nm; const g=listaGrupos().find(x=>chaveEquipe(x)===k); return g||k; }
+// Com quem está a cartela n pelos lotes entregues (vendedor ou equipe)
+function donoLote(n){
+  for(const vid in vendedores) if(lotesDe(vid).some(l=>n>=l.de&&n<=l.ate)) return {tipo:'v',id:vid,nome:vendedores[vid].nome};
+  for(const k in lotesEquipe) if(lotesEquipeDe(k).some(l=>n>=l.de&&n<=l.ate)) return {tipo:'e',id:k,nome:'Equipe '+nomeEquipeK(k)};
+  return null;
+}
+function lerNumerosLista(t){
+  const nums=[], ruins=[];
+  String(t||'').replace(/\s*[-–a]\s*(?=\d)/gi,'-').split(/[,;\s]+/).forEach(p=>{ if(!p) return;
+    if(!/^\d+(-\d+)*$/.test(p)){ ruins.push(p); return; }
+    // cada número pode vir como na cartela: "00001-9" (5 dígitos + DG) ou "000019"; faixa: "00001-9 a 00010-8" ou "1-10"
+    const pt=p.split('-'), vals=[]; let dgRuim=false;
+    for(let i=0;i<pt.length;i++){ let x=pt[i], dg=null;
+      if(x.length===5 && i+1<pt.length && pt[i+1].length===1){ dg=+pt[i+1]; i++; }
+      else if(x.length>=6){ dg=+x.slice(-1); x=x.slice(0,-1); }
+      const v=parseInt(x,10); if(dg!==null && dgCartela(v)!==dg) dgRuim=true; vals.push(v); }
+    if(dgRuim){ ruins.push(p+' (dígito não confere)'); return; }
+    if(vals.length<1||vals.length>2){ ruins.push(p); return; }
+    const a=vals[0], b=vals.length>1?vals[1]:a; if(!(a>0)||b<a||b-a>1000){ ruins.push(p); return; }
+    for(let i=a;i<=b;i++) nums.push(i); });
+  return {nums:[...new Set(nums)].sort((x,y)=>x-y), ruins:ruins};
+}
+function faixasDe(arr){ const s=arr.slice().sort((a,b)=>a-b), o=[]; let i=0; while(i<s.length){ let j=i; while(j+1<s.length&&s[j+1]===s[j]+1) j++; o.push(j>i?s[i]+'-'+s[j]:String(s[i])); i=j+1; } return o.join(', '); }
+function entregarReposicao(){
+  const sel=document.getElementById('repDest').value;
+  if(!sel){ alert('Escolha para quem vai a reposição.'); return; }
+  const tipo=sel.slice(0,1), id=sel.slice(2);
+  const nome=tipo==='v'?(vendedores[id]||{}).nome:'Equipe '+nomeEquipeK(id);
+  if(!nome){ alert('Vendedor não encontrado.'); return; }
+  const r=lerNumerosLista(document.getElementById('repNums').value);
+  if(!r.nums.length){ alert('Informe os números das cartelas. Ex.: 37, 152, 980-985'+(r.ruins.length?'\n\nNão entendi: '+r.ruins.join(' '):'')); return; }
+  const temMatriz=Object.keys(matriz).length>0, ok=[], prob=[];
+  r.nums.forEach(n=>{
+    const c=cartelas[n];
+    if(temMatriz && !matriz[n]) prob.push(n+': não existe na matriz');
+    else if(reposicao[n]) prob.push(n+': já é reposição de '+reposicao[n].nome);
+    else if(c && c.status!=='devolvida') prob.push(n+': já consta como '+(c.pagamento==='Fiado'?'fiado':'vendida')+' ('+(c.vendedorNome||'-')+')');
+    else if(!c && donoLote(n)) prob.push(n+': ainda está no lote de '+donoLote(n).nome);
+    else ok.push(n);
+  });
+  r.ruins.forEach(p=>prob.push('"'+p+'": não entendi'));
+  if(!ok.length){ alert('Nenhuma cartela pode ser entregue:\n\n'+prob.slice(0,25).join('\n')+(prob.length>25?'\n...':'')); return; }
+  if(!confirm('Entregar '+ok.length+' cartela(s) de REPOSIÇÃO para '+nome+'?\n\n'+faixasDe(ok)+(prob.length?'\n\n⚠️ Ficam de fora ('+prob.length+'):\n'+prob.slice(0,20).join('\n')+(prob.length>20?'\n...':''):''))) return;
+  const upd={}, ts=Date.now(); ok.forEach(n=>{ upd[n]={tipo:tipo,id:id,nome:nome,ts:ts}; });
+  db.ref(B()+'/reposicao').update(upd).then(()=>{ document.getElementById('repNums').value=''; msg('msgRep','✅ '+ok.length+' cartela(s) de reposição entregues para '+nome+'.'); }).catch(erroDb);
+}
+function removerReposicao(n){
+  const r=reposicao[n]; if(!r) return;
+  if(!confirm('A cartela '+n+' voltou (ou foi lançada errado)? Ela deixa de ser reposição de '+r.nome+' e volta a ser sobra.')) return;
+  db.ref(B()+'/reposicao/'+n).remove().catch(erroDb);
+}
+function renderDia(){
+  const st=document.getElementById('diaStatus'); if(!st) return;
+  const at=diaAtivo(), card=document.getElementById('cardDia'), bt=document.getElementById('diaBtn'), ci=document.getElementById('diaCorte');
+  if(document.activeElement!==ci) ci.value=paraLocal(corteDia()||corteSugerido());
+  card.style.borderColor=at?'#4cd37b':'#9db4d8';
+  bt.textContent=at?'Desligar modo dia do Bingão':'Ligar modo dia do Bingão'; bt.className=at?'b-cinza':'b-ouro';
+  st.innerHTML=at?'<b class="bom">🟢 LIGADO</b> desde '+new Date(diaB.ligadoEm||Date.now()).toLocaleString('pt-BR')+' • '+(fiadoCancelado()?'<b class="ruim">fiados não pagos estão CANCELADOS</b> (desde '+corteHora()+')':'fiados serão cancelados às <b>'+corteHora()+'</b>'):'⚪ Desligado. A conferência só considera as vendas registradas no sistema.';
+  // destinos da reposição
+  const sel=document.getElementById('repDest'), ant=sel.value;
+  const eqs={}; listaGrupos().forEach(g=>{ eqs[chaveEquipe(g)]=g; }); Object.keys(lotesEquipe).forEach(k=>{ eqs[k]=nomeEquipeK(k); });
+  sel.innerHTML='<option value="">-- escolha --</option>'
+    +'<optgroup label="Vendedores">'+Object.keys(vendedores).sort((a,b)=>String(vendedores[a].nome).localeCompare(vendedores[b].nome)).map(id=>'<option value="v:'+esc(id)+'">'+esc(vendedores[id].nome)+'</option>').join('')+'</optgroup>'
+    +(Object.keys(eqs).length?'<optgroup label="Equipes">'+Object.keys(eqs).sort((a,b)=>eqs[a].localeCompare(eqs[b])).map(k=>'<option value="e:'+esc(k)+'">👥 '+esc(eqs[k])+'</option>').join('')+'</optgroup>':'');
+  sel.value=ant;
+  // lista das reposições por destino
+  const porDest={}; Object.keys(reposicao).forEach(n=>{ const r=reposicao[n]; if(!r) return; const k=r.tipo+':'+r.id; (porDest[k]=porDest[k]||{nome:r.nome,ns:[]}).ns.push(Number(n)); });
+  const ks=Object.keys(porDest).sort((a,b)=>porDest[a].nome.localeCompare(porDest[b].nome));
+  document.getElementById('repLista').innerHTML=ks.length?ks.map(k=>{ const d=porDest[k]; d.ns.sort((a,b)=>a-b);
+    return '<div class="vend"><b style="color:#ffd24a">'+esc(d.nome)+'</b> • '+d.ns.length+' cartela(s) (Reposição)<div>'+d.ns.map(n=>'<span class="tag">'+n+' <a href="#" style="color:#ff8a80;text-decoration:none" onclick="removerReposicao('+n+');return false">✕</a></span>').join('')+'</div></div>'; }).join('')
+    :'<div style="font-size:13px;color:#9db4d8">Nenhuma cartela de reposição entregue.</div>';
+  renderPrestDia();
+}
+// Prestação de contas do dia: por vendedor/equipe, cartelas dos lotes sem registro (venda do dia) + reposição
+function renderPrestDia(){
+  const el=document.getElementById('diaPrest'); if(!el) return;
+  const linhas={}; const L=(k,nome)=>(linhas[k]=linhas[k]||{nome:nome,lote:0,rep:0,repNs:[],canc:0,cancNs:[]});
+  const semReg=ls=>{ let q=0; ls.forEach(l=>{ for(let n=l.de;n<=l.ate;n++) if(!cartelas[n]) q++; }); return q; };
+  Object.keys(vendedores).forEach(id=>{ const q=semReg(lotesDe(id)); if(q) L('v:'+id,vendedores[id].nome).lote=q; });
+  Object.keys(lotesEquipe).forEach(k=>{ const q=semReg(lotesEquipeDe(k)); if(q) L('e:'+k,'Equipe '+nomeEquipeK(k)).lote=q; });
+  Object.keys(reposicao).forEach(n=>{ const r=reposicao[n]; if(!r) return; const c=cartelas[n]; if(c && c.status!=='devolvida') return; const o=L(r.tipo+':'+r.id,r.nome); o.rep++; o.repNs.push(Number(n)); });
+  if(fiadoCancelado()) Object.keys(cartelas).forEach(n=>{ const c=cartelas[n]; if(!c||c.status==='devolvida'||c.pagamento!=='Fiado') return;
+    const o=c.vendedorId&&vendedores[c.vendedorId]?L('v:'+c.vendedorId,vendedores[c.vendedorId].nome):L('x:'+(c.vendedorNome||'?'),c.vendedorNome||'?'); o.canc++; o.cancNs.push(Number(n)); });
+  const ks=Object.keys(linhas).sort((a,b)=>linhas[a].nome.localeCompare(linhas[b].nome));
+  if(!ks.length){ el.innerHTML='<div style="font-size:13px;color:#9db4d8">Nenhuma cartela com vendedores ou equipes para prestar contas no dia.</div>'; return; }
+  const preco=Number(config.preco)||0, pct=pctCom(); let T={lote:0,rep:0,canc:0};
+  const corpo=ks.map(k=>{ const o=linhas[k], tot=o.lote+o.rep, v=tot*preco, com=v*pct/100; T.lote+=o.lote; T.rep+=o.rep; T.canc+=o.canc;
+    return '<tr><td style="text-align:left"><b>'+esc(o.nome)+'</b>'+(o.rep?'<div style="font-size:11px;color:#9db4d8">Reposição: '+faixasDe(o.repNs)+'</div>':'')+(o.canc?'<div style="font-size:11px;color:#ff8a80">Fiado cancelado: '+faixasDe(o.cancNs)+'</div>':'')+'</td>'
+      +'<td>'+o.lote+'</td><td>'+(o.rep?o.rep+' <small>(Reposição)</small>':'0')+'</td><td><b>'+tot+'</b></td><td>'+moeda(v)+'</td><td>'+moeda(com)+'</td><td><b>'+moeda(v-com)+'</b></td><td'+(o.canc?' class="ruim"':'')+'>'+o.canc+'</td></tr>'; }).join('');
+  const tt=T.lote+T.rep, tv=tt*preco;
+  el.innerHTML='<div class="rolar"><table><thead><tr><th style="text-align:left">Vendedor / equipe</th><th>Lote (venda do dia)</th><th>Reposição</th><th>Total do dia</th><th>Valor</th><th>Comissão '+pct+'%</th><th>A receber</th><th>Fiado cancelado</th></tr></thead><tbody>'+corpo
+    +'<tr><td style="text-align:left"><b>TOTAL</b></td><td><b>'+T.lote+'</b></td><td><b>'+T.rep+'</b></td><td><b>'+tt+'</b></td><td><b>'+moeda(tv)+'</b></td><td><b>'+moeda(tv*pct/100)+'</b></td><td><b>'+moeda(tv-tv*pct/100)+'</b></td><td><b>'+T.canc+'</b></td></tr></tbody></table></div>'
+    +'<div style="font-size:12px;color:#9db4d8;margin-top:6px">"Lote (venda do dia)" = cartelas que estão nos lotes sem venda registrada e sem devolução. Na prestação de contas, marque como <b>devolvidas</b> as que voltarem (no cartão do vendedor ou da equipe) e tire com ✕ as reposições que voltarem — a tabela atualiza sozinha. Vendas registradas pelo app continuam na prestação de contas normal. Preço da cartela: '+moeda(preco)+'.</div>';
+}
+/* ---------- 2ª VIA DA CARTELA ---------- */
+let segundaVia={}, v2={n:0,blob:null,manual:false};
+// Dígito verificador da gráfica: módulo 11, pesos 2 a 9 da direita para a esquerda; 10 ou 11 vira 0 (confere com as 4000 cartelas)
+function dgCartela(n){ const d=String(n).split('').reverse(); let t=0; d.forEach((x,i)=>{ t+=Number(x)*(2+i%8); }); const r=11-t%11; return r>=10?0:r; }
+function num5(n){ return String(n).padStart(5,'0'); }
+function fmtCartela(n){ return num5(n)+'-'+dgCartela(n); }
+// Lê o número como está na cartela: "1", "00001", "00001-9" ou "000019" (igual ao app do vendedor).
+// Com separador antes do último dígito, ou com 6+ dígitos, o último é o DG e é conferido.
+function lerCartela(txt){
+  const s=String(txt||'').trim(); let base='', dg=null;
+  const m=s.match(/^\D*(\d+)\s*[-–.\/ ]\s*(\d)\D*$/);
+  if(m){ base=m[1]; dg=+m[2]; }
+  else { const d=s.replace(/\D/g,''); if(d.length>=6){ base=d.slice(0,-1); dg=+d.slice(-1); } else base=d; }
+  const n=parseInt(base,10); if(!(n>0)) return {n:0};
+  if(dg!==null && dgCartela(n)!==dg) return {n:n, erroDg:true};
+  return {n:n, comDg:dg!==null};
+}
+// Para campos do gerente: devolve o número ou 0 (avisando se o DG não confere)
+function numCartelaCampo(id){
+  const r=lerCartela(document.getElementById(id).value);
+  if(r.erroDg){ alert('O dígito depois do traço não confere. A cartela '+num5(r.n)+' é a '+fmtCartela(r.n)+'. Confira o número.'); return 0; }
+  return r.n;
+}
+function codRecibo(n,c){ return (n+'-'+(c.ts||0).toString(36).toUpperCase().slice(-5)).toUpperCase(); }
+function soDig(s){ return String(s||'').replace(/\D/g,''); }
+function telFmt(t){ const d=soDig(t); return d.length>=10?'('+d.slice(0,2)+') '+d.slice(2,-4)+'-'+d.slice(-4):(d||'-'); }
+function dataHora(ts){ const d=new Date(ts); return d.toLocaleDateString('pt-BR')+' às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}); }
+function abrir2Via(n){
+  const sit=situacaoCartela(n), c=cartelas[n];
+  if(!matriz[n]){ alert('A cartela '+n+' não está na matriz.'); return; }
+  if(!sit.ok || sit.fiado){ alert('Não é possível gerar 2ª via da cartela '+n+'.\n\nSituação: '+sit.t+'\n\nSó sai 2ª via de cartela VENDIDA E PAGA'+(diaAtivo()?' ou de VENDA DO DIA.':'. (Venda do dia: ligue o Modo dia do Bingão.)')); return; }
+  v2={n:n,blob:null,manual:!(c && c.status!=='devolvida')};
+  const g=id=>document.getElementById(id);
+  g('v2Num').textContent=fmtCartela(n);
+  const sv=segundaVia[n];
+  g('v2Info').innerHTML=(v2.manual?'<div><b>'+esc(sit.t)+'</b></div>':'<div>Comprador: <b>'+esc(c.comprador||'-')+'</b> • vendedor '+esc(c.vendedorNome||'-')+'</div><div style="color:#9db4d8">Peça o recibo ao cliente e confira o código ou o telefone.</div>')
+    +(sv?'<div class="alerta" style="margin-top:6px"><b class="ruim">⚠️ Já foi emitida 2ª via desta cartela em '+dataHora(sv.ultima)+(sv.vezes>1?' ('+sv.vezes+' vezes)':'')+'.</b> Uma nova emissão também fica registrada.</div>':'');
+  g('v2Recibo').style.display=v2.manual?'none':''; g('v2Manual').style.display=v2.manual?'':'none';
+  ['v2Cod','v2Tel','v2Nome','v2TelM'].forEach(id=>{ g(id).value=''; });
+  g('v2Form').style.display=''; g('v2Img').style.display='none'; g('v2Acoes').style.display='none'; g('v2Msg').textContent='';
+  g('modal2Via').style.display='flex';
+}
+function fechar2Via(){ document.getElementById('modal2Via').style.display='none'; }
+async function gerar2Via(){
+  const g=id=>document.getElementById(id), n=v2.n, c=cartelas[n], out=t=>{ g('v2Msg').textContent=t; };
+  let d;
+  if(!v2.manual){
+    const cod=String(g('v2Cod').value).toUpperCase().replace(/\s/g,''), tel=soDig(g('v2Tel').value), telC=soDig(c.telefone);
+    const codOk=!!cod && cod===codRecibo(n,c), telOk=tel.length>=8 && telC.length>=8 && tel.slice(-8)===telC.slice(-8);
+    if(!cod && !tel){ out('Informe o código do recibo ou o telefone do comprador.'); return; }
+    if(!codOk && !telOk){ out(cod?'❌ O código não confere com a venda desta cartela. Confira o recibo (o código fica no rodapé).':'❌ O telefone não confere com o telefone da venda.'); return; }
+    d={comprador:c.comprador||'-', telefone:c.telefone, vendedor:c.vendedorNome||'-', compra:c.ts?dataHora(c.ts):'-',
+       pagamento:(c.eraFiado?'Pago depois - ':'Pago - ')+(c.pagamento||'-'), conferido:codOk?'código do recibo':'telefone do comprador'};
+  } else {
+    const nome=String(g('v2Nome').value).trim(), tel=soDig(g('v2TelM').value);
+    if(nome.length<2){ out('Informe o nome do comprador, como está no recibo.'); return; }
+    if(tel.length<10||tel.length>13){ out('Telefone inválido. Use DDD + número.'); return; }
+    const r=reposicao[n], dono=donoLote(n);
+    d={comprador:nome, telefone:tel, vendedor:r?r.nome+' (Reposição)':(dono?dono.nome:'-'), compra:'Venda do dia do Bingão', pagamento:'Venda do dia', conferido:'recibo (dados digitados)'};
+  }
+  const ant=segundaVia[n], via=((ant&&ant.vezes)||0)+1, agora=Date.now();
+  const cv=desenhar2Via(n,d,agora);
+  v2.blob=await new Promise(r=>cv.toBlob(r,'image/png'));
+  g('v2Img').src=cv.toDataURL('image/png'); g('v2Img').style.display='block'; g('v2Acoes').style.display=''; g('v2Form').style.display='none';
+  out('✅ 2ª via gerada e registrada no sistema.');
+  db.ref(B()+'/segundaVia/'+n).set({vezes:via, ultima:agora, primeira:(ant&&ant.primeira)||agora, comprador:d.comprador, telefone:soDig(d.telefone), conferido:d.conferido}).catch(erroDb);
+}
+function desenhar2Via(n,d,agora){
+  const W=900,H=1240, cv=document.createElement('canvas'); cv.width=W; cv.height=H; const x=cv.getContext('2d');
+  x.fillStyle='#ffffff'; x.fillRect(0,0,W,H);
+  // marca d'água
+  x.save(); x.translate(W/2,H/2+40); x.rotate(-Math.PI/6); x.fillStyle='rgba(198,40,40,0.09)'; x.font='bold 210px Arial'; x.textAlign='center'; x.textBaseline='middle';
+  x.fillText('2ª VIA',0,-250); x.fillText('2ª VIA',0,250); x.restore();
+  // borda e cabeçalho
+  x.strokeStyle='#c62828'; x.lineWidth=10; x.strokeRect(15,15,W-30,H-30);
+  x.fillStyle='#c62828'; x.fillRect(15,15,W-30,170);
+  x.fillStyle='#ffffff'; x.textAlign='center'; x.textBaseline='alphabetic';
+  x.font='bold 40px Arial'; x.fillText(String(config.evento||'BINGÃO DA VIRADA').toUpperCase(),W/2,78);
+  x.font='bold 64px Arial'; x.fillText('2ª VIA DA CARTELA',W/2,155);
+  x.fillStyle='#111111'; x.fillRect(15,185,W-30,52);
+  x.fillStyle='#ffd24a'; x.font='bold 24px Arial'; x.fillText('CARTELA AVULSA • SUBSTITUI A CARTELA ORIGINAL PERDIDA',W/2,220);
+  // número e DG
+  x.fillStyle='#111111'; x.font='bold 30px Arial'; x.fillText('CARTELA Nº',W/2,300);
+  x.font='bold 100px Arial'; x.fillText(fmtCartela(n),W/2,405);
+  // os 15 números da matriz, em ordem, 3 linhas de 5
+  const nums=matriz[n].slice().sort((a,b)=>a-b), cw=150, ch=110, gx=(W-5*cw)/2, gy=480;
+  nums.forEach((v,i)=>{ const px=gx+(i%5)*cw, py=gy+Math.floor(i/5)*ch;
+    x.fillStyle='#ffffff'; x.fillRect(px+6,py+6,cw-12,ch-12); x.strokeStyle='#111111'; x.lineWidth=4; x.strokeRect(px+6,py+6,cw-12,ch-12);
+    x.fillStyle='#111111'; x.font='bold 64px Arial'; x.textBaseline='middle'; x.fillText(String(v).padStart(2,'0'),px+cw/2,py+ch/2+3); x.textBaseline='alphabetic'; });
+  // dados do recibo
+  let y=gy+3*ch+60; x.textAlign='left';
+  [['Comprador',d.comprador],['Telefone',telFmt(d.telefone)],['Vendedor',d.vendedor],['Compra',d.compra],['Pagamento',d.pagamento]].forEach(([k,v])=>{
+    x.fillStyle='#555555'; x.font='bold 26px Arial'; x.fillText(k+':',60,y);
+    x.fillStyle='#111111'; x.font='26px Arial'; let t=String(v||'-'); while(x.measureText(t).width>W-300 && t.length>4) t=t.slice(0,-2); x.fillText(t,240,y);
+    x.strokeStyle='#cccccc'; x.lineWidth=1; x.beginPath(); x.moveTo(240,y+10); x.lineTo(W-60,y+10); x.stroke(); y+=46; });
+  // rodapé
+  x.textAlign='center'; x.fillStyle='#c62828'; x.font='bold 22px Arial';
+  x.fillText('Emitida em '+dataHora(agora)+' • conferida pelo '+d.conferido,W/2,H-82);
+  x.fillStyle='#555555'; x.font='18px Arial';
+  x.fillText('Válida somente com conferência no sistema. A cartela original nº '+fmtCartela(n)+' perde a validade.',W/2,H-50);
+  return cv;
+}
+function baixar2Via(){ if(!v2.blob) return; const a=document.createElement('a'); a.href=URL.createObjectURL(v2.blob); a.download='2a-via-cartela-'+v2.n+'.png'; document.body.appendChild(a); a.click(); a.remove(); }
+async function compartilhar2Via(){
+  if(!v2.blob) return;
+  const f=new File([v2.blob],'2a-via-cartela-'+v2.n+'.png',{type:'image/png'});
+  if(navigator.canShare && navigator.canShare({files:[f]})){ try{ await navigator.share({files:[f],title:'2ª via - cartela '+v2.n}); }catch(e){} }
+  else { baixar2Via(); alert('Seu aparelho não permite compartilhar direto. A imagem foi baixada.'); }
+}
+function imprimir2Via(){
+  const w=window.open('','_blank'); if(!w){ alert('Libere pop-ups para imprimir, ou use "Baixar imagem".'); return; }
+  w.document.write('<html><body style="margin:0"><img src="'+document.getElementById('v2Img').src+'" style="width:100%" onload="window.print()"></body></html>'); w.document.close();
+}
+
+setInterval(()=>{ try{ if(diaAtivo() && !document.querySelector('[data-aba="sorteio"]').classList.contains('abaoff')){ renderSorteio(); conferirCartela(); } }catch(e){} },30000);
+
 function situacaoCartela(n){
   const c=cartelas[n];
+  if(diaAtivo()){
+    if(c && c.status!=='devolvida'){
+      if(c.pagamento==='Fiado') return fiadoCancelado()?{t:'CANCELADA (fiado não pago até '+corteHora()+')',cor:'ruim',ok:false,cancelada:true}:{t:'FIADO - será CANCELADA às '+corteHora()+' se não for paga',cor:'ruim',ok:true,fiado:true};
+      if(c.eraFiado && c.pagoEm && corteDia()>0 && c.pagoEm>=corteDia()) return {t:'CANCELADA (fiado pago só depois das '+corteHora()+')',cor:'ruim',ok:false,cancelada:true};
+      return {t:'VENDIDA e paga',cor:'bom',ok:true};
+    }
+    const r=reposicao[n];
+    if(r) return {t:'VENDA DO DIA (Reposição) - '+r.nome,cor:'bom',ok:true,dia:true};
+    if(!c){ const d=donoLote(n); return d?{t:'VENDA DO DIA - '+d.nome,cor:'bom',ok:true,dia:true}:{t:'SOBRA NÃO ENTREGUE (não vale)',cor:'ruim',ok:false}; }
+    return {t:'DEVOLVIDA - sobra não entregue (não vale)',cor:'ruim',ok:false};
+  }
   if(!c) return {t:'NÃO VENDIDA',cor:'ruim',ok:false};
   if(c.status==='devolvida') return {t:'DEVOLVIDA (não vendida)',cor:'ruim',ok:false};
   if(c.pagamento==='Fiado') return {t:'FIADO - reservada, NÃO PAGA',cor:'ruim',ok:true,fiado:true};
@@ -1428,6 +1955,7 @@ function acertos(arr,set){ let a=0; arr.forEach(x=>{ if(set.has(x)) a++; }); ret
 
 function renderSorteio(){
   if(!document.getElementById('sxGrade')) return;
+  try{ renderDia(); }catch(e){ console.error(e); }
   const l=listaSorteados(), set=new Set(l), max=maxJogo();
   const mx=document.getElementById('sxMax'); if(mx && document.activeElement!==mx) mx.value=max;
   let g=''; for(let i=1;i<=max;i++) g+='<button class="bola'+(set.has(i)?' sai':'')+'" onclick="alternarNumero('+i+')">'+i+'</button>';
@@ -1452,22 +1980,30 @@ function renderSorteio(){
   h+=resto.length?resto.slice(0,40).map(x=>'<div class="item"><div><b>Cartela '+x.n+'</b> • faltam <b style="color:#ffd24a">'+x.f+'</b><small>'+descVenda(x.n)+'</small></div><div class="'+x.sit.cor+'" style="text-align:right;font-size:12px">'+x.sit.t+'</div></div>').join('')+(resto.length>40?'<div style="font-size:12px;color:#9db4d8">Mostrando 40 de '+resto.length+'.</div>':''):(!ban.length?'<div style="color:#9db4d8">Nenhuma cartela vendida com faltando até '+lim+'.</div>':'');
   perto.innerHTML=h;
 }
-function descVenda(n){ const c=cartelas[n]; if(!c||c.status==='devolvida') return '-'; return esc(c.comprador||'-')+' • '+esc(c.telefone||'')+' • vendedor '+esc(c.vendedorNome||'-')+(c.comunidade?' • 📍 '+esc(c.comunidade):''); }
+function descVenda(n){ const c=cartelas[n];
+  if(!c||c.status==='devolvida'){
+    if(diaAtivo()){ const r=reposicao[n]; if(r) return 'Reposição entregue a '+esc(r.nome)+' • venda do dia (sem nome do comprador)';
+      if(!c){ const d=donoLote(n); if(d) return 'Lote com '+esc(d.nome)+' • venda do dia (sem nome do comprador)'; } }
+    return '-'; } return esc(c.comprador||'-')+' • '+esc(c.telefone||'')+' • vendedor '+esc(c.vendedorNome||'-')+(c.comunidade?' • 📍 '+esc(c.comunidade):''); }
 
 function conferirCartela(){
   const el=document.getElementById('cfcNum'); if(!el) return;
-  const out=document.getElementById('cfcRes'), n=parseInt(String(el.value).replace(/\D/g,''),10);
+  const out=document.getElementById('cfcRes'), lc=lerCartela(el.value), n=lc.n;
   if(!n){ out.innerHTML=''; return; }
+  if(lc.erroDg){ out.innerHTML='<div class="alerta"><b class="ruim">⚠️ O dígito depois do traço não confere.</b><div style="font-size:13px">A cartela '+num5(n)+' é a <b>'+fmtCartela(n)+'</b>. Confira o número na cartela: pode ser cartela falsa ou erro de digitação.</div></div>'; return; }
   const arr=matriz[n];
   const sit=situacaoCartela(n);
   if(!arr){ out.innerHTML='<div class="alerta"><b class="ruim">Cartela '+n+' não encontrada na matriz.</b><div style="font-size:13px;color:#9db4d8">'+(Object.keys(matriz).length?'Confira o número digitado.':'Carregue a matriz abaixo para conferir.')+'</div></div>'; return; }
   const set=new Set(listaSorteados()), f=arr.length-acertos(arr,set);
-  let h='<div style="margin-top:6px"><b>Cartela '+n+'</b> • '+(f===0?'<b class="bom" style="font-size:22px">🏆 BATEU! Todos os '+arr.length+' números saíram</b>':'faltam <b style="color:#ffd24a;font-size:20px">'+f+'</b> número(s)')+'</div>'
+  let h='<div style="margin-top:6px"><b>Cartela '+fmtCartela(n)+'</b> • '+(f===0?'<b class="bom" style="font-size:22px">🏆 BATEU! Todos os '+arr.length+' números saíram</b>':'faltam <b style="color:#ffd24a;font-size:20px">'+f+'</b> número(s)')+'</div>'
     +'<div class="chips">'+arr.slice().sort((a,b)=>a-b).map(x=>'<div class="chip'+(set.has(x)?' sai':'')+'">'+x+'</div>').join('')+'</div>'
     +'<div class="item"><div><b>Situação</b><small>'+descVenda(n)+'</small></div><div class="'+sit.cor+'" style="text-align:right"><b>'+sit.t+'</b></div></div>';
-  if(f===0 && !sit.ok) h+='<div class="alerta"><b class="ruim">⚠️ Cartela completa, mas NÃO consta como vendida. Não pague o prêmio antes de verificar.</b></div>';
+  if(f===0 && sit.cancelada) h+='<div class="alerta"><b class="ruim">⛔ Cartela CANCELADA: era fiado e não foi paga até '+corteHora()+'. Não vale prêmio.</b></div>';
+  else if(f===0 && !sit.ok) h+='<div class="alerta"><b class="ruim">⚠️ Cartela completa, mas NÃO consta como vendida. Não pague o prêmio antes de verificar.</b></div>';
   if(f===0 && sit.fiado) h+='<div class="alerta"><b class="ruim">⚠️ Cartela reservada como FIADO e ainda não paga. Verifique com o vendedor antes de pagar o prêmio.</b></div>';
-  if(f===0 && sit.ok && !sit.fiado) h+='<div class="alerta" style="border-color:#4cd37b"><b class="bom">✅ Cartela válida: vendida e paga.</b></div>';
+  if(f===0 && sit.ok && !sit.fiado) h+='<div class="alerta" style="border-color:#4cd37b"><b class="bom">'+(sit.dia?'✅ Cartela válida: '+esc(sit.t)+'. Confira a cartela física com a pessoa.':'✅ Cartela válida: vendida e paga.')+'</b></div>';
+  { const sv=segundaVia[n]; if(sv) h+='<div class="alerta" style="border-color:#ffb74d"><b style="color:#ffb74d">📄 Esta cartela tem 2ª VIA emitida</b> em '+dataHora(sv.ultima)+(sv.vezes>1?' ('+sv.vezes+' vezes)':'')+' para '+esc(sv.comprador||'-')+'. Se aparecer a cartela ORIGINAL com outra pessoa, verifique antes de pagar.</div>'; }
+  h+='<button class="b-cinza b-peq" style="margin-top:6px" onclick="abrir2Via('+n+')">🖨 Gerar 2ª via desta cartela</button>';
   out.innerHTML=h;
 }
 
@@ -2081,6 +2617,9 @@ function baixarCSV(modo){
   el.download = modo==='ds' ? 'dias-da-sorte-cartelas.csv' : 'vendas-cartelas.csv';
   document.body.appendChild(el); el.click(); el.remove();
 }
+
+// Já entrou antes neste aparelho e não tocou em "Sair": abre o painel direto, sem pedir a senha.
+try{ if(localStorage.getItem('jd_adm_logado')==='1') entrar(true); }catch(e){}
 </script>
 </body>
 </html>

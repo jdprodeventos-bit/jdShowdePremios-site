@@ -35,9 +35,20 @@
   addEventListener("beforeinstallprompt", function (e) {
     e.preventDefault(); pedido = e;
     var b = document.getElementById("jdInstalar"); if (b) b.hidden = false;
+    try { dispatchEvent(new Event("jd-instalavel")); } catch (x) {}
   });
+  // Usado pelo botão "Instalar" do painel do gerente: abre o pedido de instalação, se o navegador ofereceu.
+  window.jdPodeInstalar = function () { return !!pedido; };
+  window.jdInstalarAgora = function () {
+    if (!pedido) return false;
+    pedido.prompt();
+    pedido.userChoice.then(function () { pedido = null; var b = document.getElementById("jdInstalar"); if (b) b.hidden = true; try { dispatchEvent(new Event("jd-instalado")); } catch (x) {} });
+    return true;
+  };
   addEventListener("appinstalled", function () {
     var b = document.getElementById("jdInstalar"); if (b) b.hidden = true;
+    pedido = null;
+    try { dispatchEvent(new Event("jd-instalado")); } catch (x) {}
   });
   if (document.body) montar(); else addEventListener("DOMContentLoaded", montar);
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function () {});

@@ -4,7 +4,7 @@
   "short_name": "JD Gerente",
   "description": "Painel do gerente de vendas do Bingão.",
   "start_url": "/vendas-adm",
-  "scope": "/vendas",
+  "scope": "/vendas-adm",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#0b1d3a",

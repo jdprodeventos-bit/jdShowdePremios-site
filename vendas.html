@@ -122,9 +122,10 @@ button{width:100%;padding:14px;font-size:16px;font-weight:bold;border:none;borde
     <h2>Registrar venda</h2>
     <label>Número da cartela</label>
     <div class="linha">
-      <input id="vNum" type="text" inputmode="numeric" placeholder="Número">
+      <input id="vNum" type="text" inputmode="numeric" placeholder="Número" oninput="mostrarCartelaDig()">
       <button class="b-azul peq" style="margin:0" onclick="abrirScanner()">📷 Escanear</button>
     </div>
+    <div id="vNumInfo" style="font-size:14px;margin:-4px 0 6px;min-height:18px"></div>
     <label>Nome do comprador</label>
     <input id="vNome" type="text" autocomplete="off" placeholder="Nome completo">
     <label>Telefone do comprador (com DDD)</label>
@@ -346,6 +347,28 @@ function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;'
 function norm(s){ return String(s||'').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' '); }
 function moeda(v){ return 'R$ '+(Number(v)||0).toFixed(2).replace('.',','); }
 function somenteNum(s){ return String(s||'').replace(/\D/g,''); }
+/* ---------- NÚMERO DA CARTELA + DG ----------
+   A gráfica imprime "00001-9": 5 dígitos + DG (módulo 11, pesos 2 a 9; 10 ou 11 vira 0).
+   Aceita "1", "00001", "00001-9" ou "000019". Com separador antes do último dígito, ou com 6+ dígitos,
+   o último é o DG e é conferido. O mesmo cálculo existe no painel do gerente (vendas-adm.html). */
+function dgCartela(n){ const d=String(n).split('').reverse(); let t=0; d.forEach((x,i)=>{ t+=Number(x)*(2+i%8); }); const r=11-t%11; return r>=10?0:r; }
+function fmtCartela(n){ return String(n).padStart(5,'0')+'-'+dgCartela(n); }
+function lerCartela(txt){
+  const s=String(txt||'').trim(); let base='', dg=null;
+  const m=s.match(/^\D*(\d+)\s*[-–.\/ ]\s*(\d)\D*$/);
+  if(m){ base=m[1]; dg=+m[2]; }
+  else { const d=somenteNum(s); if(d.length>=6){ base=d.slice(0,-1); dg=+d.slice(-1); } else base=d; }
+  const n=parseInt(base,10); if(!(n>0)) return {n:0};
+  if(dg!==null && dgCartela(n)!==dg) return {n:n, erroDg:true};
+  return {n:n, comDg:dg!==null};
+}
+function mostrarCartelaDig(){
+  const e=document.getElementById('vNumInfo'); if(!e) return;
+  const r=lerCartela(document.getElementById('vNum').value);
+  e.innerHTML = !r.n ? '' : r.erroDg
+    ? '<span style="color:#ff8a80">⚠️ Dígito não confere. A cartela '+String(r.n).padStart(5,'0')+' é a <b>'+fmtCartela(r.n)+'</b>. Confira o número.</span>'
+    : '<span style="color:#9db4d8">Cartela <b style="color:#ffd24a">'+fmtCartela(r.n)+'</b> — confira com a cartela na mão</span>';
+}
 async function hashPin(id,pin){
   const buf = new TextEncoder().encode(id+':'+pin);
   const h = await crypto.subtle.digest('SHA-256',buf);
@@ -815,10 +838,11 @@ function fecharParabens(){ clearTimeout(parTimer); const m=document.getElementBy
 
 async function registrarVenda(){
   if(!eu){ return; }
-  const n = parseInt(somenteNum(document.getElementById('vNum').value),10);
+  const lc = lerCartela(document.getElementById('vNum').value), n = lc.n;
   const nome = document.getElementById('vNome').value.trim();
   const tel = somenteNum(document.getElementById('vTel').value);
   if(!n){ mostrar('msgVenda','Informe o número da cartela.','erro'); return; }
+  if(lc.erroDg){ mostrar('msgVenda','O dígito depois do traço não confere. A cartela '+String(n).padStart(5,'0')+' é a '+fmtCartela(n)+'. Confira o número da cartela.','erro'); return; }
   if(!estaNoMeuLote(n)){ mostrar('msgVenda','A cartela '+n+' não está nos seus lotes'+((eu.lotesEq||[]).length?' nem no lote da sua equipe':'')+'.','erro'); return; }
   if(jaVendida(n)){ mostrar('msgVenda','A cartela '+n+' já foi registrada por você.','erro'); return; }
   { const ce=cartelasEquipe[n];   // lote da equipe: um colega já registrou esta cartela?
@@ -844,7 +868,7 @@ async function registrarVenda(){
   if(com) dados.comunidade=com;
   fila.push({n:n, dados:dados, amb:AMBV});
   salvarFila();
-  document.getElementById('vNum').value='';
+  document.getElementById('vNum').value=''; mostrarCartelaDig();
   document.getElementById('vNome').value='';
   document.getElementById('vTel').value='';
   document.getElementById('vPag').value='';
@@ -906,7 +930,7 @@ async function montarComprovante(n,c){
   x.fillStyle='#ffe9a8'; x.strokeStyle='#e29a00'; x.lineWidth=4;
   x.beginPath(); x.ellipse(1040,110,125,72,0,0,Math.PI*2); x.fill(); x.stroke();
   x.fillStyle='#333'; x.textAlign='center'; x.font='bold 20px Arial'; x.fillText('CARTELA Nº',1040,78);
-  ajustar(x,String(n),200,64,'bold'); x.fillStyle='#0b1d3a'; x.fillText(String(n),1040,134);
+  ajustar(x,fmtCartela(n),220,58,'bold'); x.fillStyle='#0b1d3a'; x.fillText(fmtCartela(n),1040,134);
   x.textAlign='left';
   // campos
   const campos=[['Nome',c.comprador||''],['Telefone',fmtTel(c.telefone)],['Vendedor',c.vendedorNome||''],['Valor',moeda(c.valor)]];
@@ -1072,6 +1096,8 @@ setInterval(()=>{ if(eu && minhaFila().length && navigator.onLine) sincronizar()
 /* ---------- SCANNER ---------- */
 let stream=null, scanAtivo=false, detector=null;
 function candidatos(txt){
+  const lc = lerCartela(txt);
+  if(lc.n && (lc.comDg || somenteNum(txt).length<=5)) return [lc.n];   // "00001-9", "000019" ou "00001": número exato, sem adivinhar
   const d = somenteNum(txt);
   const lista = [];
   if(d){
@@ -1106,7 +1132,7 @@ async function ler(){
       const cand = candidatos(c.rawValue);
       const achou = cand.find(n=>estaNoMeuLote(n));
       if(achou){
-        document.getElementById('vNum').value=achou;
+        document.getElementById('vNum').value=fmtCartela(achou); mostrarCartelaDig();
         if(navigator.vibrate) navigator.vibrate(150);
         fecharScanner();
         document.getElementById('vNome').focus();
