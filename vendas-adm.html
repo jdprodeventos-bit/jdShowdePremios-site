@@ -311,6 +311,8 @@ td:first-child,th:first-child{text-align:left}
     <div id="boxFiadoDS" style="margin-top:14px"></div>
     <button class="b-ouro" onclick="baixarCSV('ds')">⬇ Baixar lista Dias da Sorte</button>
     <button class="b-azul" onclick="baixarCSV('todas')">⬇ Baixar todas as vendas com a fase</button>
+    <button class="b-ouro" onclick="exportarDiasDaSorte()">📤 Exportar cartelas para o Dias da Sorte</button>
+    <div style="font-size:12px;color:#9db4d8;margin-top:6px"><b>Exportar para o Dias da Sorte:</b> gera o arquivo lista-cartelas-dias-da-sorte.csv (cartela;nome;local;contato) só com as cartelas PAGAS até 26/12/2026 às 14:00 (horário de Manaus), sempre da equipe real. Fiado entra só se foi pago até esse horário. O "local" é a comunidade informada na venda.</div>
   </div>
 
   <!-- ABA GRÁFICOS -->
@@ -2616,6 +2618,46 @@ function baixarCSV(modo){
   el.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
   el.download = modo==='ds' ? 'dias-da-sorte-cartelas.csv' : 'vendas-cartelas.csv';
   document.body.appendChild(el); el.click(); el.remove();
+}
+
+/* ---------- EXPORTAR PARA O SORTEIO "DIAS DA SORTE" ----------
+   Arquivo para o painel do operador da transmissão: cartela;nome;local;contato
+   Só cartelas PAGAS até 26/12/2026 14:00 (Manaus, UTC-4). Fiado conta pela data do pagamento.
+   Sempre da equipe REAL, mesmo com o painel no treinamento. */
+const DS_EXPORT_CORTE = Date.parse('2026-12-26T14:00:00-04:00');
+function dsLimparTexto(s){ return String(s==null?'':s).replace(/[;"\r\n\t]+/g,' ').replace(/\s+/g,' ').trim(); }
+function dsLocal(s){
+  const t=dsLimparTexto(s);
+  return /^nhamund[aá]$/i.test(t) ? 'Nhamundá' : t;   // padroniza a grafia
+}
+function dsTelefone(s){
+  let d=String(s||'').replace(/\D/g,'');
+  if((d.length===12||d.length===13) && d.startsWith('55')) d=d.slice(2);
+  else if((d.length===11||d.length===12) && d.startsWith('0')) d=d.slice(1);
+  if(d.length===11) return '('+d.slice(0,2)+') '+d.slice(2,7)+'-'+d.slice(7);
+  if(d.length===10) return '('+d.slice(0,2)+') '+d.slice(2,6)+'-'+d.slice(6);
+  return d;
+}
+function exportarDiasDaSorte(){
+  db.ref('equipeVendas/cartelas').once('value').then(s=>{
+    const todas=s.val()||{}, linhas=['cartela;nome;local;contato'];
+    Object.keys(todas).filter(n=>{
+      const c=todas[n];
+      if(!c || c.teste || c.status==='devolvida' || c.pagamento==='Fiado') return false;
+      const quando=(c.eraFiado && c.pagoEm) ? c.pagoEm : (c.ts||0);   // fiado pago: vale a data do pagamento
+      return quando>0 && quando<DS_EXPORT_CORTE;
+    }).sort((a,b)=>Number(a)-Number(b)).forEach(n=>{
+      const c=todas[n];
+      linhas.push([String(n).padStart(4,'0'), dsLimparTexto(c.comprador), dsLocal(c.comunidade), dsTelefone(c.telefone)].join(';'));
+    });
+    const qtd=linhas.length-1;
+    if(!qtd){ alert('Nenhuma cartela paga até 26/12/2026 às 14:00 para exportar.'); return; }
+    const el=document.createElement('a');
+    el.href=URL.createObjectURL(new Blob([linhas.join('\n')+'\n'],{type:'text/csv;charset=utf-8'}));
+    el.download='lista-cartelas-dias-da-sorte.csv';
+    document.body.appendChild(el); el.click(); el.remove();
+    setTimeout(()=>alert('Arquivo gerado com '+qtd+' cartela(s) paga(s) até 26/12/2026 às 14:00.'+(Date.now()<DS_EXPORT_CORTE?'\n\nAtenção: o prazo ainda não terminou. Gere de novo depois das 14:00 do dia 26/12 para ter a lista final.':'')),300);
+  }).catch(erroDb);
 }
 
 // Já entrou antes neste aparelho e não tocou em "Sair": abre o painel direto, sem pedir a senha.
