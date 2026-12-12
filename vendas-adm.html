@@ -86,7 +86,7 @@ td:first-child,th:first-child{text-align:left}
   #compOv .comp-box{max-width:560px;width:100%}
   #compOv .comp-bts{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
   #compOv .comp-bts button{flex:1;min-width:110px;margin:0}
-  #compOv #compImg{width:100%;border-radius:10px;display:block}
+  #compOv #pcCompImg{width:100%;border-radius:10px;display:block}
 </style>
 </head>
 <body>
@@ -2269,14 +2269,14 @@ function mostrarComprovante(d){
     const cv=desenharComprovantePC(d,img), url=cv.toDataURL('image/png'), nome='comprovante-'+d.numero+'.png';
     let ov=document.getElementById('compOv');
     if(!ov){ ov=document.createElement('div'); ov.id='compOv'; document.body.appendChild(ov); }
-    ov.innerHTML='<div class="comp-box"><div class="comp-bts"><button class="b-ouro" id="compEnviar">📤 Enviar</button><button class="b-cinza" id="compBaixar">⬇️ Baixar imagem</button><button class="b-cinza" id="compFechar">✕ Fechar</button></div><img id="compImg" alt="Comprovante de prestação de contas"></div>';
-    ov.querySelector('#compImg').src=url; ov.style.display='flex';
+    ov.innerHTML='<div class="comp-box"><div class="comp-bts"><button class="b-ouro" id="pcCompEnviar">📤 Enviar</button><button class="b-cinza" id="pcCompBaixar">⬇️ Baixar imagem</button><button class="b-cinza" id="pcCompFechar">✕ Fechar</button></div><img id="pcCompImg" alt="Comprovante de prestação de contas"></div>';
+    ov.querySelector('#pcCompImg').src=url; ov.style.display='flex';
     const fechar=()=>{ ov.style.display='none'; };
-    ov.querySelector('#compFechar').onclick=fechar;
+    ov.querySelector('#pcCompFechar').onclick=fechar;
     ov.onclick=e=>{ if(e.target===ov) fechar(); };
     const baixar=()=>{ const l=document.createElement('a'); l.href=url; l.download=nome; document.body.appendChild(l); l.click(); l.remove(); };
-    ov.querySelector('#compBaixar').onclick=baixar;
-    ov.querySelector('#compEnviar').onclick=()=>{ cv.toBlob(b=>{
+    ov.querySelector('#pcCompBaixar').onclick=baixar;
+    ov.querySelector('#pcCompEnviar').onclick=()=>{ cv.toBlob(b=>{
       const f=new File([b],nome,{type:'image/png'});
       if(navigator.canShare && navigator.canShare({files:[f]})) navigator.share({files:[f], title:'Comprovante '+d.numero, text:'Comprovante de prestação de contas - '+d.evento}).catch(()=>{});
       else { alert('Este aparelho não envia direto. A imagem será baixada: depois é só anexar no WhatsApp.'); baixar(); }

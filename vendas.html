@@ -83,7 +83,7 @@ button{width:100%;padding:14px;font-size:16px;font-weight:bold;border:none;borde
   #compOv .comp-box{max-width:560px;width:100%}
   #compOv .comp-bts{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
   #compOv .comp-bts button{flex:1;min-width:110px;margin:0}
-  #compOv #compImg{width:100%;border-radius:10px;display:block}
+  #compOv #pcCompImg{width:100%;border-radius:10px;display:block}
 </style>
 </head>
 <body>
@@ -603,7 +603,7 @@ function desenhar(){
     document.getElementById('pcFeito').textContent=moeda(fv);
     const fe=document.getElementById('pcFalta'); fe.textContent=moeda(falta<0?0:falta); fe.style.color=falta>0.009?'#ff8a80':'#4cd37b';
     document.getElementById('pcTxt').textContent='Líquido = valor das cartelas pagas menos a sua comissão de '+String(pct).replace('.',',')+'%. Já prestado: '+fq+' cartela(s) conferidas pelo gerente.'+(falta<-0.009?' Você prestou '+moeda(-falta)+' a mais que o líquido; fale com o gerente.':'');
-    document.getElementById('pcLista').innerHTML=ac.length?ac.slice(0,10).map(a=>'<div class="item"><div>'+new Date(a.ts||0).toLocaleDateString('pt-BR',{timeZone:TZ})+' • '+(Number(a.qtd)||0)+' cartela(s)'+(a.obs?'<small>'+esc(a.obs)+'</small>':'')+'</div><div style="text-align:right">'+moeda(a.valor)+'<br><a href="#" style="color:#ffd24a;font-size:13px;font-weight:bold" onclick="verComprovante(\''+esc(a._k)+'\');return false">🧾 ver comprovante</a></div></div>').join(''):'<div style="color:#9db4d8;font-size:13px">Nenhuma prestação registrada ainda.</div>';
+    document.getElementById('pcLista').innerHTML=ac.length?ac.slice(0,10).map(a=>'<div class="item"><div>'+new Date(a.ts||0).toLocaleDateString('pt-BR',{timeZone:TZ})+' • '+(Number(a.qtd)||0)+' cartela(s)'+(a.obs?'<small>'+esc(a.obs)+'</small>':'')+'</div><div style="text-align:right">'+moeda(a.valor)+'<br><a href="#" style="color:#ffd24a;font-size:13px;font-weight:bold" onclick="verComprovantePC(\''+esc(a._k)+'\');return false">🧾 ver comprovante</a></div></div>').join(''):'<div style="color:#9db4d8;font-size:13px">Nenhuma prestação registrada ainda.</div>';
   }catch(e){ console.error(e); }
   document.getElementById('kRec').textContent=rec;
   document.getElementById('kVend').textContent=vend;
@@ -1044,14 +1044,14 @@ function mostrarComprovante(d){
     const cv=desenharComprovantePC(d,img), url=cv.toDataURL('image/png'), nome='comprovante-'+d.numero+'.png';
     let ov=document.getElementById('compOv');
     if(!ov){ ov=document.createElement('div'); ov.id='compOv'; document.body.appendChild(ov); }
-    ov.innerHTML='<div class="comp-box"><div class="comp-bts"><button class="b-ouro" id="compEnviar">📤 Enviar</button><button class="b-cinza" id="compBaixar">⬇️ Baixar imagem</button><button class="b-cinza" id="compFechar">✕ Fechar</button></div><img id="compImg" alt="Comprovante de prestação de contas"></div>';
-    ov.querySelector('#compImg').src=url; ov.style.display='flex';
+    ov.innerHTML='<div class="comp-box"><div class="comp-bts"><button class="b-ouro" id="pcCompEnviar">📤 Enviar</button><button class="b-cinza" id="pcCompBaixar">⬇️ Baixar imagem</button><button class="b-cinza" id="pcCompFechar">✕ Fechar</button></div><img id="pcCompImg" alt="Comprovante de prestação de contas"></div>';
+    ov.querySelector('#pcCompImg').src=url; ov.style.display='flex';
     const fechar=()=>{ ov.style.display='none'; };
-    ov.querySelector('#compFechar').onclick=fechar;
+    ov.querySelector('#pcCompFechar').onclick=fechar;
     ov.onclick=e=>{ if(e.target===ov) fechar(); };
     const baixar=()=>{ const l=document.createElement('a'); l.href=url; l.download=nome; document.body.appendChild(l); l.click(); l.remove(); };
-    ov.querySelector('#compBaixar').onclick=baixar;
-    ov.querySelector('#compEnviar').onclick=()=>{ cv.toBlob(b=>{
+    ov.querySelector('#pcCompBaixar').onclick=baixar;
+    ov.querySelector('#pcCompEnviar').onclick=()=>{ cv.toBlob(b=>{
       const f=new File([b],nome,{type:'image/png'});
       if(navigator.canShare && navigator.canShare({files:[f]})) navigator.share({files:[f], title:'Comprovante '+d.numero, text:'Comprovante de prestação de contas - '+d.evento}).catch(()=>{});
       else { alert('Este aparelho não envia direto. A imagem será baixada: depois é só anexar no WhatsApp.'); baixar(); }
@@ -1059,7 +1059,7 @@ function mostrarComprovante(d){
   });
 }
 
-function verComprovante(k){
+function verComprovantePC(k){
   const a=meusAcertos[k]; if(!a) return;
   mostrarComprovante(dadosComprovante(k,a,Object.keys(minhasCartelas).map(n=>minhasCartelas[n]),Object.keys(meusAcertos).map(x=>meusAcertos[x]),pctCom(),config.evento,eu&&eu.grupo));
 }
