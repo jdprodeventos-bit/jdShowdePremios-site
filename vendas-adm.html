@@ -2134,7 +2134,7 @@ function registrarPrestacao(){
 // d = {numero, evento, quando(ms), vendedor, equipe, qtd, valor, obs, pct,
 //      pagas, bruto, comissao, liquido, prestadoQ, prestadoV, faltaQ, faltaV}
 function desenharComprovantePC(d, boneco){
-  const W=1080, H=1700, cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+  const W=1080, H=1816, cv=document.createElement('canvas'); cv.width=W; cv.height=H;
   const g=cv.getContext('2d');
   const AZUL='#0b1d3a', OURO='#e0a91f', OURO2='#ffd24a', TINTA='#1d3f8f', CINZA='#5b6474';
   const fonte=(px,peso)=> (peso||'normal')+' '+px+'px "Segoe UI", Roboto, Arial, sans-serif';
@@ -2185,6 +2185,8 @@ function desenharComprovantePC(d, boneco){
     ['Comissão do vendedor ('+String(d.pct).replace('.',',')+'%)', '- '+R(d.comissao)],
     ['Líquido a prestar', R(d.liquido)],
     ['Total já prestado (com esta)', R(d.prestadoV)+'  ('+d.prestadoQ+' cart.)'],
+    ['Cartelas pagas a prestar', String(d.faltaQ)],
+    ['Cartelas no fiado (ainda não pagas)', (d.fiadoQ||0)+((d.fiadoQ||0)>0?'  •  '+R(d.fiadoV):'')],
   ];
   y+=24;
   linhas.forEach((l,i)=>{
@@ -2201,7 +2203,7 @@ function desenharComprovantePC(d, boneco){
   txt(quitado?'R$ 0,00':R(d.faltaV)+(d.faltaQ>0?'  ('+d.faltaQ+' cart.)':''),W-110,y+57,34,quitado?'#1f7a3f':'#b3261e','bold','right');
 
   // selo do gerente (carimbo)
-  const cx=W-250, cy=1455, r=150;
+  const cx=W-250, cy=1571, r=150;
   g.save(); g.translate(cx,cy); g.rotate(-0.21);
   g.globalAlpha=0.9; g.strokeStyle=TINTA; g.fillStyle=TINTA;
   g.lineWidth=7; g.beginPath(); g.arc(0,0,r,0,Math.PI*2); g.stroke();
@@ -2224,9 +2226,9 @@ function desenharComprovantePC(d, boneco){
   }
   g.restore();
   // assinatura e rodapé
-  txt('Recebido e conferido pelo gerente',80,1420,28,'#2a3242');
-  g.strokeStyle='#2a3242'; g.lineWidth=2; g.beginPath(); g.moveTo(80,1520); g.lineTo(640,1520); g.stroke();
-  txt('Gerente • '+(d.evento||'Bingão da Virada'),80,1558,24,CINZA);
+  txt('Recebido e conferido pelo gerente',80,1536,28,'#2a3242');
+  g.strokeStyle='#2a3242'; g.lineWidth=2; g.beginPath(); g.moveTo(80,1636); g.lineTo(640,1636); g.stroke();
+  txt('Gerente • '+(d.evento||'Bingão da Virada'),80,1674,24,CINZA);
   txt('Documento gerado pelo JD Vendas. Guarde este comprovante.',W/2,H-52,22,CINZA,'normal','center');
   return cv;
 }
@@ -2238,11 +2240,14 @@ function dadosComprovante(k,a,cartelasLista,acertosLista,pct,evento,equipe){
   const ate=a.ts||0; let pagas=0,bruto=0;
   cartelasLista.forEach(c=>{ if(!c||c.status==='devolvida'||c.pagamento==='Fiado') return;
     const t=(c.eraFiado&&c.pagoEm)?c.pagoEm:(c.ts||0); if(t<=ate){ pagas++; bruto+=Number(c.valor)||0; } });
+  // fiado nessa data: vendido até ali e ainda não pago (ou pago só depois)
+  let fq=0,fvv=0; cartelasLista.forEach(c=>{ if(!c||c.status==='devolvida'||(c.ts||0)>ate) return;
+    if(c.pagamento==='Fiado' || (c.eraFiado && (c.pagoEm||0)>ate)){ fq++; fvv+=Number(c.valor)||0; } });
   let pq=0,pv=0; acertosLista.forEach(x=>{ if(x&&(x.ts||0)<=ate){ pq+=Number(x.qtd)||0; pv+=Number(x.valor)||0; } });
   const com=bruto*pct/100, liq=bruto-com, fv=Math.round((liq-pv)*100)/100;
   return {numero:'PC-'+String(k).replace(/[^A-Za-z0-9]/g,'').slice(-6).toUpperCase(), evento:evento||'Bingão da Virada', quando:ate,
     vendedor:a.vendedorNome||'', equipe:equipe||'', qtd:Number(a.qtd)||0, valor:Number(a.valor)||0, obs:a.obs||'', pct:pct,
-    pagas:pagas, bruto:bruto, comissao:com, liquido:liq, prestadoQ:pq, prestadoV:pv, faltaQ:Math.max(0,pagas-pq), faltaV:fv};
+    pagas:pagas, bruto:bruto, comissao:com, liquido:liq, prestadoQ:pq, prestadoV:pv, faltaQ:Math.max(0,pagas-pq), faltaV:fv, fiadoQ:fq, fiadoV:fvv};
 }
 function mostrarComprovante(d){
   carregarBoneco().then(img=>{
