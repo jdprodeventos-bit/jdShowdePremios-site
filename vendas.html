@@ -384,9 +384,15 @@ function comTempo(promessa, ms){
     promessa.then(v=>{clearTimeout(t);ok(v);},e=>{clearTimeout(t);erro(e);});
   });
 }
-function inicioDia(){ const d=new Date(); d.setHours(0,0,0,0); return d.getTime(); }
-function inicioSemana(){ const d=new Date(); d.setHours(0,0,0,0); const dia=d.getDay(); d.setDate(d.getDate()-(dia===0?6:dia-1)); return d.getTime(); }
-function inicioMes(){ const d=new Date(); d.setHours(0,0,0,0); d.setDate(1); return d.getTime(); }
+/* Horário de Manaus (UTC-4, sem horário de verão): o app usa SEMPRE esse horário,
+   mesmo que o celular esteja configurado com outro fuso. */
+const TZ='America/Manaus', MZ_OFF=4*3600000, UM_DIA=86400000;
+function mz(ts){ return new Date((ts===undefined||ts===null?Date.now():ts)-MZ_OFF); }   // ler com getUTC...
+function mzMs(a,m,d){ return Date.UTC(a,m,d)+MZ_OFF; }
+function isoM(ts){ return mz(ts).toISOString().slice(0,10); }                            // AAAA-MM-DD em Manaus
+function inicioDia(){ const d=mz(); return mzMs(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()); }
+function inicioSemana(){ const dia=mz().getUTCDay(); return inicioDia()-(dia===0?6:dia-1)*UM_DIA; }
+function inicioMes(){ const d=mz(); return mzMs(d.getUTCFullYear(),d.getUTCMonth(),1); }
 
 /* ---------- FILA OFFLINE ---------- */
 function minhaFila(){ return eu ? fila.filter(i=>i.dados && i.dados.vendedorId===eu.id && (i.amb||'real')===AMBV) : []; }
@@ -523,7 +529,7 @@ function desenharEquipe(todas){
       +Object.keys(placar).sort((a,b)=>placar[b].v-placar[a].v||placar[b].f-placar[a].f).map((nm,i)=>{ const p=placar[nm];
         return '<div class="item" style="padding:6px 0'+(p.eu?';color:#ffd24a':'')+'"><div>'+(i+1)+'º '+esc(nm)+(p.eu?' (você)':'')+'</div><div><b>'+p.v+'</b>'+(p.f?' <span style="color:#ffb74d">+'+p.f+' fiado</span>':'')+'</div></div>'; }).join('')+'</div>':'')
     +(ultimas.length?'<div style="margin-top:6px"><b style="color:#fff">Últimas vendas da equipe</b>'
-      +ultimas.slice(0,8).map(u=>'<div style="padding:3px 0">Cartela <b style="color:#fff">'+u.n+'</b> • '+esc(u.c.vendedorNome||'?')+(u.c.pagamento==='Fiado'?' • <span style="color:#ffb74d">fiado</span>':'')+(u.c.pendente?' • ⏳ aguardando internet':'')+(u.c.ts?' • '+new Date(u.c.ts).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'')+'</div>').join('')+'</div>':'');
+      +ultimas.slice(0,8).map(u=>'<div style="padding:3px 0">Cartela <b style="color:#fff">'+u.n+'</b> • '+esc(u.c.vendedorNome||'?')+(u.c.pagamento==='Fiado'?' • <span style="color:#ffb74d">fiado</span>':'')+(u.c.pendente?' • ⏳ aguardando internet':'')+(u.c.ts?' • '+new Date(u.c.ts).toLocaleString('pt-BR',{timeZone:TZ,day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'')+'</div>').join('')+'</div>':'');
 }
 
 /* ---------- PAINEL ---------- */
@@ -592,7 +598,7 @@ function desenhar(){
     document.getElementById('pcFeito').textContent=moeda(fv);
     const fe=document.getElementById('pcFalta'); fe.textContent=moeda(falta<0?0:falta); fe.style.color=falta>0.009?'#ff8a80':'#4cd37b';
     document.getElementById('pcTxt').textContent='Líquido = valor das cartelas pagas menos a sua comissão de '+String(pct).replace('.',',')+'%. Já prestado: '+fq+' cartela(s) conferidas pelo gerente.'+(falta<-0.009?' Você prestou '+moeda(-falta)+' a mais que o líquido; fale com o gerente.':'');
-    document.getElementById('pcLista').innerHTML=ac.length?ac.slice(0,10).map(a=>'<div class="item"><div>'+new Date(a.ts||0).toLocaleDateString('pt-BR')+' • '+(Number(a.qtd)||0)+' cartela(s)'+(a.obs?'<small>'+esc(a.obs)+'</small>':'')+'</div><div>'+moeda(a.valor)+'</div></div>').join(''):'<div style="color:#9db4d8;font-size:13px">Nenhuma prestação registrada ainda.</div>';
+    document.getElementById('pcLista').innerHTML=ac.length?ac.slice(0,10).map(a=>'<div class="item"><div>'+new Date(a.ts||0).toLocaleDateString('pt-BR',{timeZone:TZ})+' • '+(Number(a.qtd)||0)+' cartela(s)'+(a.obs?'<small>'+esc(a.obs)+'</small>':'')+'</div><div>'+moeda(a.valor)+'</div></div>').join(''):'<div style="color:#9db4d8;font-size:13px">Nenhuma prestação registrada ainda.</div>';
   }catch(e){ console.error(e); }
   document.getElementById('kRec').textContent=rec;
   document.getElementById('kVend').textContent=vend;
@@ -613,7 +619,7 @@ function desenhar(){
               let v=0, d=0, r=0;
               Object.keys(todas).forEach(n=>{ const x=Number(n); if(x>=l.de && x<=l.ate && todas[n]){ if(todas[n].status==='devolvida') d++; else if(todas[n].pagamento==='Fiado') r++; else v++; } });
               const tot=l.ate-l.de+1, com=Math.max(0,tot-v-r-d);
-              const dt=l.data ? new Date(l.data).toLocaleDateString('pt-BR')+' às '+new Date(l.data).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}) : 'data não registrada';
+              const dt=l.data ? new Date(l.data).toLocaleDateString('pt-BR',{timeZone:TZ})+' às '+new Date(l.data).toLocaleTimeString('pt-BR',{timeZone:TZ,hour:'2-digit',minute:'2-digit'}) : 'data não registrada';
               return '<div class="item" style="flex-direction:column;align-items:stretch;color:#fff">'
                 +'<div style="display:flex;justify-content:space-between;gap:8px"><b>'+(i+1)+'ª liberação</b><span style="color:#9db4d8">📅 '+esc(dt)+'</span></div>'
                 +'<div style="font-size:16px;margin-top:2px">Cartelas <b style="color:#ffd24a">'+esc(l.de)+' a '+esc(l.ate)+'</b> <span style="color:#9db4d8;font-size:13px">('+tot+' cartela'+(tot>1?'s':'')+')</span></div>'
@@ -639,11 +645,11 @@ function abrirAbaV(a){
   document.querySelectorAll('[data-avb]').forEach(b=>b.classList.toggle('on', b.getAttribute('data-avb')===a));
   const ab=document.getElementById('abasV'); if(ab && window.scrollY>ab.offsetTop) window.scrollTo({top:ab.offsetTop,behavior:'smooth'});
 }
-function diaStr(ts){ const d=new Date(ts||0); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
-function dataRapida(id,dias){ const d=new Date(); d.setDate(d.getDate()+dias); document.getElementById(id).value=diaStr(d.getTime()); }
+function diaStr(ts){ return isoM(ts||0); }
+function dataRapida(id,dias){ document.getElementById(id).value=isoM(Date.now()+dias*UM_DIA); }
 function nomeDia(s){
   if(s===hojeStr()) return 'Hoje ('+fmtData(s)+')';
-  const o=new Date(); o.setDate(o.getDate()-1); if(s===diaStr(o.getTime())) return 'Ontem ('+fmtData(s)+')';
+  if(s===isoM(Date.now()-UM_DIA)) return 'Ontem ('+fmtData(s)+')';
   if(s===amanhaStr()) return 'Amanhã ('+fmtData(s)+')';
   const p=String(s).split('-'); if(p.length!==3) return fmtData(s);
   const sem=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'][new Date(Number(p[0]),Number(p[1])-1,Number(p[2])).getDay()];
@@ -668,7 +674,7 @@ function kpis(lst){ return '<div class="card"><div class="grade">'+lst.map(k=>'<
 function itemVenda(n,c){
   const fiado=c.pagamento==='Fiado';
   return '<div class="item"><div><b>Cartela '+esc(n)+'</b>'+(c.pendente?'<span class="pend">⏳ não enviada</span>':'')
-    +'<small>'+new Date(c.ts||0).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+' • '+esc(c.comprador)+' • '+esc(fmtTel(c.telefone))+'</small>'
+    +'<small>'+new Date(c.ts||0).toLocaleTimeString('pt-BR',{timeZone:TZ,hour:'2-digit',minute:'2-digit'})+' • '+esc(c.comprador)+' • '+esc(fmtTel(c.telefone))+'</small>'
     +'<small>'+(fiado?'🤝 Fiado (prev. '+esc(fmtData(c.dataPrevista))+')':(c.eraFiado?'✅ Pago depois - '+esc(c.pagamento):'✅ '+esc(c.pagamento||'-')))+(c.comunidade?' • 📍 '+esc(c.comunidade):'')+'</small>'
     +'<button class="btcomp" onclick="verComprovante(\''+esc(n)+'\')">🧾 Comprovante</button> '
     +(c.pendente?'<button class="btnx" onclick="cancelarPendente(\''+esc(n)+'\')">Cancelar esta venda</button>':'')
@@ -680,7 +686,7 @@ function itemFiado(n){
   return '<div class="item" style="flex-direction:column;align-items:stretch"><div style="display:flex;justify-content:space-between;gap:8px"><div><b>Cartela '+esc(n)+'</b> • '+esc(c.comprador)
     +(vAm?' <span class="pend" style="background:#ff9f1c;color:#1a1a1a">🔔 VENCE AMANHÃ</span>':'')+(vHj?' <span class="pend" style="background:#ff9f1c;color:#1a1a1a">🔔 VENCE HOJE</span>':'')
     +'<small>'+esc(fmtTel(c.telefone))+(c.comunidade?' • 📍 '+esc(c.comunidade):'')+'</small>'
-    +'<small>Vendida em '+new Date(c.ts||0).toLocaleDateString('pt-BR')+' • Pagar até: <span class="'+(atr?'atraso':'')+'">'+esc(fmtData(c.dataPrevista))+(atr?' (ATRASADO)':'')+'</span></small></div><div>'+moeda(c.valor)+'</div></div>'
+    +'<small>Vendida em '+new Date(c.ts||0).toLocaleDateString('pt-BR',{timeZone:TZ})+' • Pagar até: <span class="'+(atr?'atraso':'')+'">'+esc(fmtData(c.dataPrevista))+(atr?' (ATRASADO)':'')+'</span></small></div><div>'+moeda(c.valor)+'</div></div>'
     +'<div class="linha"><button class="b-ouro" style="margin-top:6px;padding:10px;font-size:14px" onclick="receberFiado(\''+esc(n)+'\')">💰 Recebi</button>'
     +'<button class="b-cinza" style="margin-top:6px;padding:10px;font-size:14px" onclick="desistirFiado(\''+esc(n)+'\')">↩️ Desistiu</button></div>'
     +'<button class="btcomp" onclick="verComprovante(\''+esc(n)+'\')">🧾 Comprovante (reserva)</button></div>';
@@ -735,7 +741,7 @@ function resumoFiados(fi){
 }
 
 /* ---------- LEMBRETE DE FIADO (SÓ PARA O VENDEDOR) ---------- */
-function amanhaStr(){ const d=new Date(); d.setDate(d.getDate()+1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function amanhaStr(){ return isoM(Date.now()+UM_DIA); }
 function alertaFiados(fi){
   const box=document.getElementById('alertaFiado');
   const am=amanhaStr(), hj=hojeStr();
@@ -936,7 +942,7 @@ async function montarComprovante(n,c){
   const campos=[['Nome',c.comprador||''],['Telefone',fmtTel(c.telefone)],['Vendedor',c.vendedorNome||''],['Valor',moeda(c.valor)]];
   const fiado=(c.pagamento==='Fiado');
   campos.push(['Pagamento', fiado ? 'RESERVADA (FIADO) - pagar até '+fmtData(c.dataPrevista) : (c.eraFiado?'Pago - '+c.pagamento:'Pago - '+(c.pagamento||''))]);
-  const dh=new Date(c.ts||Date.now()).toLocaleDateString('pt-BR')+' às '+new Date(c.ts||Date.now()).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  const dh=new Date(c.ts||Date.now()).toLocaleDateString('pt-BR',{timeZone:TZ})+' às '+new Date(c.ts||Date.now()).toLocaleTimeString('pt-BR',{timeZone:TZ,hour:'2-digit',minute:'2-digit'});
   x.fillStyle='#222'; x.font='bold 24px Arial'; x.fillText('Data/hora:',xi,252);
   x.fillStyle='#1a2a8c'; x.font='italic 26px Arial'; x.fillText(dh,xi+x.measureText('Data/hora:').width+14,252);
   let y=326;
@@ -992,7 +998,7 @@ function imprimirComp(){
 }
 
 /* ---------- FIADO ---------- */
-function hojeStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function hojeStr(){ return isoM(); }
 function fmtData(s){ if(!s) return 'sem data'; const p=String(s).split('-'); return p.length===3 ? p[2]+'/'+p[1]+'/'+p[0] : s; }
 function escolherForma(cb){ const m=document.getElementById('modalForma'); m._cb=cb; m.style.display='flex'; }
 function formaEscolhida(f){ const m=document.getElementById('modalForma'); m.style.display='none'; const cb=m._cb; m._cb=null; if(f && cb) cb(f); }
