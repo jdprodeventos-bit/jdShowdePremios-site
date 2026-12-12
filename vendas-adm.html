@@ -2125,7 +2125,7 @@ function registrarPrestacao(){
   const nome=(vendedores[id]||{}).nome||'';
   if(!confirm('Registrar que '+nome+' prestou contas de '+q+' cartela(s), valor líquido '+moeda(v)+'?')) return;
   const novo=db.ref(B()+'/acertos').push();
-  const agora=Date.now(), eqR=resumoEquipe(grupoDe(id), agora);
+  const agora=Date.now(), eqR=resumoDoVendedor(id, agora);
   if(eqR){ eqR.prest+=q; eqR.aPrestar=Math.max(0,eqR.aPrestar-q); eqR.faltam=Math.max(0,eqR.faltam-q); }   // já conta esta prestação
   novo.set(Object.assign({vendedorId:id,vendedorNome:nome,qtd:q,valor:v,obs:document.getElementById('pcObs').value.trim().slice(0,120),ts:agora}, eqR?{equipeResumo:eqR}:{}))
     .then(()=>{ ['pcQ','pcV','pcObs'].forEach(i=>document.getElementById(i).value=''); msg('msgPc','✅ Prestação registrada.');
@@ -2176,11 +2176,12 @@ function desenharComprovantePC(d, boneco){
     const by=592;
     g.fillStyle='#eaf0fb'; g.strokeStyle='#1d3f8f'; g.lineWidth=3;
     g.beginPath(); g.roundRect(70,by,W-140,185,22); g.fill(); g.stroke();
-    const nEq=String(EQ.nome||''), tEq=(/^equipe\b/i.test(nEq)?nEq:'Equipe '+nEq).toUpperCase()+'  •  CARTELAS DA EQUIPE';
+    const nEq=String(EQ.nome||''), tEq=EQ.tipo==='individual' ? 'LOTE DO VENDEDOR  •  CARTELAS RECEBIDAS'
+      : (/^equipe\b/i.test(nEq)?nEq:'Equipe '+nEq).toUpperCase()+'  •  CARTELAS DA EQUIPE';
     txt(tEq,100,by+42,cabe(tEq,25,'bold',W-200),'#1d3f8f','bold');
     txt(EQ.ent+' recebidas   •   '+EQ.prest+' já prestadas   •   '+EQ.dev+' devolvidas',100,by+88,29,'#2a3242');
     const ok=EQ.faltam<=0;
-    txt(ok?'✔ Equipe sem cartelas pendentes':'Faltam prestar contas: '+EQ.faltam+(EQ.faltam===1?' cartela':' cartelas'),100,by+134,33,ok?'#1f7a3f':'#b3261e','bold');
+    txt(ok?(EQ.tipo==='individual'?'✔ Sem cartelas pendentes':'✔ Equipe sem cartelas pendentes'):'Faltam prestar contas: '+EQ.faltam+(EQ.faltam===1?' cartela':' cartelas'),100,by+134,33,ok?'#1f7a3f':'#b3261e','bold');
     if(!ok) txt('pagas a prestar: '+EQ.aPrestar+'   •   no fiado: '+EQ.fiado+'   •   ainda sem venda: '+EQ.semVenda,100,by+170,24,CINZA);
   }
   y=620+OFF;
@@ -2288,8 +2289,17 @@ function resumoEquipe(nomeEq, ate){
   nomeEq=String(nomeEq||'').trim(); if(!nomeEq) return null;
   const kn=norm(nomeEq), ids=Object.keys(vendedores).filter(id=>norm(grupoDe(id))===kn);
   if(!ids.length) return null;
-  const doTime=new Set(ids), lsEq=lotesEquipeDe(chaveEquipe(nomeEq));
-  let faixas=lsEq.slice(); ids.forEach(id=>{ faixas=faixas.concat(lotesDe(id)); });
+  let faixas=lotesEquipeDe(chaveEquipe(nomeEq)).slice(); ids.forEach(id=>{ faixas=faixas.concat(lotesDe(id)); });
+  return resumoLote(ids, faixas, nomeEq, 'equipe', ate);
+}
+// vendedor de equipe: resumo da equipe; vendedor individual: resumo do lote dele
+function resumoDoVendedor(id, ate){
+  const g=grupoDe(id); if(g) return resumoEquipe(g, ate);
+  const ls=lotesDe(id); if(!ls.length) return null;
+  return resumoLote([id], ls, (vendedores[id]||{}).nome||'', 'individual', ate);
+}
+function resumoLote(ids, faixas, nomeEq, tipoLote, ate){
+  const doTime=new Set(ids);
   const ent=totalFaixas(faixas);
   let pagas=0, fiado=0, dev=0, usadas=0;
   Object.keys(cartelas).forEach(n=>{ const c=cartelas[n]; if(!c) return; const x=Number(n);
@@ -2303,7 +2313,7 @@ function resumoEquipe(nomeEq, ate){
     if(pago) pagas++; else fiado++; });
   let prest=0; Object.keys(prestacoes).forEach(k=>{ const p=prestacoes[k]; if(p&&doTime.has(p.vendedorId)&&(p.ts||0)<=ate) prest+=Number(p.qtd)||0; });
   const semVenda=Math.max(0,ent-usadas), aPrestar=Math.max(0,pagas-prest);
-  return {nome:nomeEq, ent:ent, prest:prest, dev:dev, aPrestar:aPrestar, fiado:fiado, semVenda:semVenda, faltam:Math.max(0,ent-prest-dev)};
+  return {tipo:tipoLote, nome:nomeEq, ent:ent, prest:prest, dev:dev, aPrestar:aPrestar, fiado:fiado, semVenda:semVenda, faltam:Math.max(0,ent-prest-dev)};
 }
 function abrirComprovante(k){
   const a=prestacoes[k]; if(!a) return;
@@ -2311,7 +2321,7 @@ function abrirComprovante(k){
   const cs=Object.keys(cartelas).map(n=>cartelas[n]).filter(c=>c&&c.vendedorId===id);
   const as=Object.keys(prestacoes).map(x=>prestacoes[x]).filter(x=>x&&x.vendedorId===id);
   const d=dadosComprovante(k,a,cs,as,pctCom(),config.evento,grupoDe(id));
-  if(!d.equipeResumo) d.equipeResumo=resumoEquipe(grupoDe(id), a.ts||0);
+  if(!d.equipeResumo) d.equipeResumo=resumoDoVendedor(id, a.ts||0);
   mostrarComprovante(d);
 }
 function excluirPrestacao(k){ if(!confirm('Excluir esta prestação de contas?')) return; db.ref(B()+'/acertos/'+k).remove().catch(erroDb); }

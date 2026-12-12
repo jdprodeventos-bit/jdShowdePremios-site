@@ -951,11 +951,12 @@ function desenharComprovantePC(d, boneco){
     const by=592;
     g.fillStyle='#eaf0fb'; g.strokeStyle='#1d3f8f'; g.lineWidth=3;
     g.beginPath(); g.roundRect(70,by,W-140,185,22); g.fill(); g.stroke();
-    const nEq=String(EQ.nome||''), tEq=(/^equipe\b/i.test(nEq)?nEq:'Equipe '+nEq).toUpperCase()+'  •  CARTELAS DA EQUIPE';
+    const nEq=String(EQ.nome||''), tEq=EQ.tipo==='individual' ? 'LOTE DO VENDEDOR  •  CARTELAS RECEBIDAS'
+      : (/^equipe\b/i.test(nEq)?nEq:'Equipe '+nEq).toUpperCase()+'  •  CARTELAS DA EQUIPE';
     txt(tEq,100,by+42,cabe(tEq,25,'bold',W-200),'#1d3f8f','bold');
     txt(EQ.ent+' recebidas   •   '+EQ.prest+' já prestadas   •   '+EQ.dev+' devolvidas',100,by+88,29,'#2a3242');
     const ok=EQ.faltam<=0;
-    txt(ok?'✔ Equipe sem cartelas pendentes':'Faltam prestar contas: '+EQ.faltam+(EQ.faltam===1?' cartela':' cartelas'),100,by+134,33,ok?'#1f7a3f':'#b3261e','bold');
+    txt(ok?(EQ.tipo==='individual'?'✔ Sem cartelas pendentes':'✔ Equipe sem cartelas pendentes'):'Faltam prestar contas: '+EQ.faltam+(EQ.faltam===1?' cartela':' cartelas'),100,by+134,33,ok?'#1f7a3f':'#b3261e','bold');
     if(!ok) txt('pagas a prestar: '+EQ.aPrestar+'   •   no fiado: '+EQ.fiado+'   •   ainda sem venda: '+EQ.semVenda,100,by+170,24,CINZA);
   }
   y=620+OFF;
