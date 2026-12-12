@@ -668,9 +668,22 @@ async function hashPin(id,pin){
   const h = await crypto.subtle.digest('SHA-256',buf);
   return Array.from(new Uint8Array(h)).map(b=>b.toString(16).padStart(2,'0')).join('');
 }
-function inicioDia(){ const d=new Date(); d.setHours(0,0,0,0); return d.getTime(); }
-function inicioSemana(){ const d=new Date(); d.setHours(0,0,0,0); const dia=d.getDay(); d.setDate(d.getDate()-(dia===0?6:dia-1)); return d.getTime(); }
-function inicioMes(){ const d=new Date(); d.setHours(0,0,0,0); d.setDate(1); return d.getTime(); }
+/* Horário de Manaus (UTC-4, sem horário de verão): o painel usa SEMPRE esse horário,
+   mesmo que o celular/notebook esteja configurado com outro fuso. */
+const TZ='America/Manaus', MZ_OFF=4*3600000, UM_DIA=86400000;
+function mz(ts){ return new Date((ts===undefined||ts===null?Date.now():ts)-MZ_OFF); }   // ler com getUTC...
+function mzMs(a,m,d,h,mi){ return Date.UTC(a,m,d,h||0,mi||0)+MZ_OFF; }
+function isoM(ts){ return mz(ts).toISOString().slice(0,10); }                            // AAAA-MM-DD em Manaus
+function localM(v){                                                                        // "AAAA-MM-DDTHH:MM" = hora de Manaus
+  v=String(v||''); if(!v) return NaN;
+  if(/(Z|[+-]\d\d:?\d\d)$/.test(v)) return Date.parse(v);
+  if(v.length===10) return Date.parse(v+'T00:00:00-04:00');
+  if(v.length===16) return Date.parse(v+':00-04:00');
+  return Date.parse(v+'-04:00');
+}
+function inicioDia(){ const d=mz(); return mzMs(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()); }
+function inicioSemana(){ const dia=mz().getUTCDay(); return inicioDia()-(dia===0?6:dia-1)*UM_DIA; }
+function inicioMes(){ const d=mz(); return mzMs(d.getUTCFullYear(),d.getUTCMonth(),1); }
 function msg(id,t){ const e=document.getElementById(id); e.textContent=t; clearTimeout(e._t); e._t=setTimeout(()=>{e.textContent=''},6000); }
 function erroDb(e){ alert('Erro ao gravar: '+(e&&e.message?e.message:e)); }
 
@@ -869,7 +882,7 @@ function salvarConfig(){
   if(!(preco>=0)){ msg('msgCfg','Preço inválido.'); return; }
   const ds=document.getElementById('cfDS').value, pre=document.getElementById('cfPre').value;
   if(!ds || !pre){ msg('msgCfg','Informe as duas datas de corte.'); return; }
-  if(new Date(pre).getTime() < new Date(ds).getTime()){ msg('msgCfg','O limite da pré-venda deve ser depois do limite dos Dias da Sorte.'); return; }
+  if(localM(pre) < localM(ds)){ msg('msgCfg','O limite da pré-venda deve ser depois do limite dos Dias da Sorte.'); return; }
   db.ref('equipeVendas/config').update({evento:document.getElementById('cfEvento').value.trim(),preco:preco,diasSorteLimite:ds,preVendaLimite:pre,comunidades:document.getElementById('cfComunidades').value.trim()})
     .then(()=>msg('msgCfg','Salvo!')).catch(erroDb);
 }
@@ -1221,7 +1234,7 @@ function alterarPagamento(n){
 }
 
 /* ---------- FIADO ---------- */
-function hojeStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function hojeStr(){ return isoM(); }
 function fmtData(s){ if(!s) return 'sem data'; const p=String(s).split('-'); return p.length===3 ? p[2]+'/'+p[1]+'/'+p[0] : s; }
 function escolherForma(cb){ const m=document.getElementById('modalForma'); m._cb=cb; m.style.display='flex'; }
 function formaEscolhida(f){ const m=document.getElementById('modalForma'); m.style.display='none'; const cb=m._cb; m._cb=null; if(f && cb) cb(f); }
@@ -1337,7 +1350,7 @@ function desenhar(){
   }).join('') || '<div style="color:#9db4d8">Nenhum fiado pendente.</div>';
   const dk=Object.keys(desistencias).filter(k=>desistencias[k]).sort((p,q)=>desistencias[q].desistiuEm-desistencias[p].desistiuEm).slice(0,20);
   document.getElementById('listaDesist').innerHTML=dk.map(k=>{ const d=desistencias[k];
-    return '<div class="item"><div><b>Cartela '+esc(d.n)+'</b> - '+esc(d.comprador)+'<small>'+esc(d.telefone)+' • vendedor '+esc(d.vendedorNome)+' • previsto '+esc(fmtData(d.dataPrevista))+' • desistiu em '+new Date(d.desistiuEm).toLocaleDateString('pt-BR')+'</small></div><div>'+moeda(d.valor)+'</div></div>';
+    return '<div class="item"><div><b>Cartela '+esc(d.n)+'</b> - '+esc(d.comprador)+'<small>'+esc(d.telefone)+' • vendedor '+esc(d.vendedorNome)+' • previsto '+esc(fmtData(d.dataPrevista))+' • desistiu em '+new Date(d.desistiuEm).toLocaleDateString('pt-BR',{timeZone:TZ})+'</small></div><div>'+moeda(d.valor)+'</div></div>';
   }).join('') || '<div style="color:#9db4d8">Nenhuma desistência.</div>';
   document.getElementById('rEntregues').textContent=entTotal;
   document.getElementById('rComVend').textContent=comTotal;
@@ -1410,13 +1423,13 @@ function desenhar(){
 }
 function itemFeed(x){
     const d=new Date(x.c.ts);
-    return '<div class="item"><div><b>Cartela '+esc(x.n)+'</b> - '+esc(x.c.comprador)+'<small>'+esc(x.c.telefone)+' • '+esc(x.c.vendedorNome)+' • <b>'+esc(x.c.pagamento||'sem forma')+(x.c.pagamento==='Fiado'?' (prev. '+esc(fmtData(x.c.dataPrevista))+')':'')+'</b> • '+NOMEFASE[faseDe(x.c,limites())]+' • '+d.toLocaleDateString('pt-BR')+' '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+' • 📍 '+esc(x.c.comunidade||'sem comunidade')+'</small></div>'
+    return '<div class="item"><div><b>Cartela '+esc(x.n)+'</b> - '+esc(x.c.comprador)+'<small>'+esc(x.c.telefone)+' • '+esc(x.c.vendedorNome)+' • <b>'+esc(x.c.pagamento||'sem forma')+(x.c.pagamento==='Fiado'?' (prev. '+esc(fmtData(x.c.dataPrevista))+')':'')+'</b> • '+NOMEFASE[faseDe(x.c,limites())]+' • '+d.toLocaleDateString('pt-BR',{timeZone:TZ})+' '+d.toLocaleTimeString('pt-BR',{timeZone:TZ,hour:'2-digit',minute:'2-digit'})+' • 📍 '+esc(x.c.comunidade||'sem comunidade')+'</small></div>'
       +'<div style="text-align:right;white-space:nowrap;padding-left:8px">'+moeda(x.c.valor)+'<br><a href="#" style="color:#ffd24a;font-size:12px" onclick="alterarPagamento(\''+esc(x.n)+'\');return false">alterar pgto</a><br>'+(x.c.pagamento==='Fiado'?'<a href="#" style="color:#ffd24a;font-size:12px" onclick="alterarDataFiado(\''+esc(x.n)+'\');return false">alterar data</a><br>':'')+'<a href="#" style="color:#ffd24a;font-size:12px" onclick="alterarComunidade(\''+esc(x.n)+'\');return false">alterar local</a><br><a href="#" style="color:#ff8a80;font-size:12px" onclick="estornar(\''+esc(x.n)+'\');return false">estornar</a></div></div>';
 }
 
 /* ---------- CONSULTA DE VENDAS (abre em outra tela) ---------- */
 let cvFiltro=null, cvLimite=50;
-function diaISO(ts){ const d=new Date(ts||0); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function diaISO(ts){ return isoM(ts||0); }
 function prepararConsultaVendas(){
   const vs=window._vendasAdm||[];
   const sv=document.getElementById('cvVend'); if(!sv) return;
@@ -1428,11 +1441,11 @@ function prepararConsultaVendas(){
   const hj=hojeISO(); const nh=vs.filter(x=>diaISO(x.c.ts)===hj).length;
   const u=vs[0];
   document.getElementById('cvInfo').innerHTML = vs.length
-    ? 'Hoje: <b style="color:#ffd24a">'+nh+'</b> venda(s) • Total: <b>'+vs.length+'</b>'+(u?'<br>Última: cartela <b>'+esc(u.n)+'</b> às '+new Date(u.c.ts).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+(diaISO(u.c.ts)!==hj?' de '+new Date(u.c.ts).toLocaleDateString('pt-BR'):'')+' por '+esc(u.c.vendedorNome||'-'):'')
+    ? 'Hoje: <b style="color:#ffd24a">'+nh+'</b> venda(s) • Total: <b>'+vs.length+'</b>'+(u?'<br>Última: cartela <b>'+esc(u.n)+'</b> às '+new Date(u.c.ts).toLocaleTimeString('pt-BR',{timeZone:TZ,hour:'2-digit',minute:'2-digit'})+(diaISO(u.c.ts)!==hj?' de '+new Date(u.c.ts).toLocaleDateString('pt-BR',{timeZone:TZ}):'')+' por '+esc(u.c.vendedorNome||'-'):'')
     : 'Nenhuma venda ainda.';
   if(cvFiltro) renderConsultaVendas();
 }
-function cvDataRapida(d){ const x=new Date(); x.setDate(x.getDate()+d); document.getElementById('cvData').value=diaISO(x.getTime()); }
+function cvDataRapida(d){ document.getElementById('cvData').value=isoM(Date.now()+d*UM_DIA); }
 function cvLimpar(){ ['cvVend','cvGrupo','cvData','cvPag','cvBusca'].forEach(i=>document.getElementById(i).value=''); }
 function filtrarVendas(f){
   const q=norm(f.busca||''), qn=q.replace(/\D/g,''), soNum=q && /^\d+$/.test(q.replace(/\s/g,''));
@@ -1498,7 +1511,7 @@ function abrirAba(ab){
 /* ---------- FASES ---------- */
 const NOMEFASE={ds:'Dias da Sorte (pré-venda)',pre:'Pré-venda',dia:'Venda no dia do Bingão'};
 function limites(){
-  return {ds:new Date(config.diasSorteLimite||DS_DEF).getTime(), pre:new Date(config.preVendaLimite||PRE_DEF).getTime()};
+  return {ds:localM(config.diasSorteLimite||DS_DEF), pre:localM(config.preVendaLimite||PRE_DEF)};
 }
 // Regra: fiado NÃO pago nunca entra nos Dias da Sorte. Fiado pago conta pela data do pagamento.
 function faseDe(c,L){
@@ -1508,7 +1521,7 @@ function faseDe(c,L){
   if(ts<L.pre) return 'pre';
   return 'dia';
 }
-function fmtDH(ms){ const d=new Date(ms); return d.toLocaleDateString('pt-BR')+' '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}); }
+function fmtDH(ms){ const d=new Date(ms); return d.toLocaleDateString('pt-BR',{timeZone:TZ})+' '+d.toLocaleTimeString('pt-BR',{timeZone:TZ,hour:'2-digit',minute:'2-digit'}); }
 
 function renderExtras(vTotal,fiadoTotal,tTotal,entTotal){
   const L=limites();
@@ -1555,8 +1568,8 @@ function renderExtras(vTotal,fiadoTotal,tTotal,entTotal){
 /* ---------- GRÁFICOS ---------- */
 const PAL=['#ffd24a','#4cd37b','#5aa9ff','#ff8a80','#c792ea','#ff9f43','#2ee6d6','#f78fb3','#a3e635','#94a3b8'];
 const COR_PG={'Dinheiro':'#4cd37b','Pix':'#2ee6d6','Cartão':'#5aa9ff','Fiado':'#ff9f43'};
-function chaveDia(ms){ const d=new Date(ms); return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate(); }
-function fmtCurto(ms){ const d=new Date(ms); return String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0'); }
+function chaveDia(ms){ const d=mz(ms); return d.getUTCFullYear()*10000+(d.getUTCMonth()+1)*100+d.getUTCDate(); }
+function fmtCurto(ms){ const d=mz(ms); return String(d.getUTCDate()).padStart(2,'0')+'/'+String(d.getUTCMonth()+1).padStart(2,'0'); }
 function fmtNum(v,metr){ return metr==='v' ? moeda(v) : String(Math.round(v)); }
 function passoBonito(max){
   if(max<=0) return {passo:1,topo:4};
@@ -1565,10 +1578,10 @@ function passoBonito(max){
   return {passo:passo,topo:Math.ceil(max/passo)*passo};
 }
 function diasEntre(a,b){
-  const out=[]; const d=new Date(a); d.setHours(0,0,0,0);
-  const fim=new Date(b); fim.setHours(0,0,0,0);
+  const out=[]; const zero=x=>{ const d=mz(x); return mzMs(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()); };
+  let d=zero(a); const fim=zero(b);
   let guard=0;
-  while(d<=fim && guard++<800){ out.push(d.getTime()); d.setDate(d.getDate()+1); }
+  while(d<=fim && guard++<800){ out.push(d); d+=UM_DIA; }
   return out;
 }
 // series: [{nome,cor,valores:[...], estilo?}] ; refs: [{valor,rotulo,cor}]
@@ -1624,7 +1637,7 @@ function renderGraficos(){
   let ini=Infinity, fim=Date.now();
   vend.forEach(c=>{ if(c.ts<ini)ini=c.ts; if(c.ts>fim)fim=c.ts; });
   let dias=diasEntre(ini,fim);
-  if(dias.length<2){ const a=new Date(dias[0]); a.setDate(a.getDate()-1); dias.unshift(a.getTime()); }
+  if(dias.length<2){ dias.unshift(dias[0]-UM_DIA); }
   const idx={}; dias.forEach((d,i)=>{ idx[chaveDia(d)]=i; });
   const peso=c=> metr==='v' ? (Number(c.valor)||0) : 1;
   function serie(filtro){
@@ -1709,21 +1722,21 @@ function salvarMax(){ const m=parseInt(document.getElementById('sxMax').value,10
 let diaB={}, reposicao={};
 function diaAtivo(){ return !!(diaB && diaB.ativo); }
 function corteDia(){ return Number(diaB && diaB.corte)||0; }
-function corteHora(){ const d=new Date(corteDia()); return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
+function corteHora(){ const d=mz(corteDia()); return String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0'); }
 function fiadoCancelado(){ return diaAtivo() && corteDia()>0 && Date.now()>=corteDia(); }
-function corteSugerido(){ const d=new Date(); d.setHours(16,0,0,0); return d.getTime(); }
-function paraLocal(ts){ const d=new Date(ts), p=x=>String(x).padStart(2,'0'); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes()); }
+function corteSugerido(){ const d=mz(); return mzMs(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),16,0); }
+function paraLocal(ts){ const d=mz(ts), p=x=>String(x).padStart(2,'0'); return d.getUTCFullYear()+'-'+p(d.getUTCMonth()+1)+'-'+p(d.getUTCDate())+'T'+p(d.getUTCHours())+':'+p(d.getUTCMinutes()); }
 function alternarDia(){
   if(diaAtivo()){
     if(!confirm('Desligar o MODO DIA DO BINGÃO?\n\nA conferência volta a considerar só as vendas registradas no sistema. As reposições entregues continuam guardadas.')) return;
     db.ref(B()+'/diaBingao').update({ativo:false}).catch(erroDb); return;
   }
-  const v=document.getElementById('diaCorte').value, corte=v?new Date(v).getTime():corteSugerido();
+  const v=document.getElementById('diaCorte').value, corte=v?localM(v):corteSugerido();
   if(!(corte>0)){ alert('Informe a data e a hora do corte dos fiados.'); return; }
-  if(!confirm('Ligar o MODO DIA DO BINGÃO?\n\n• Cartelas nos lotes dos vendedores/equipes sem venda registrada passam a valer como VENDA DO DIA.\n• Cartelas de reposição entregues valem para quem recebeu.\n• Fiados não pagos ficam CANCELADOS a partir de '+new Date(corte).toLocaleString('pt-BR')+'.')) return;
+  if(!confirm('Ligar o MODO DIA DO BINGÃO?\n\n• Cartelas nos lotes dos vendedores/equipes sem venda registrada passam a valer como VENDA DO DIA.\n• Cartelas de reposição entregues valem para quem recebeu.\n• Fiados não pagos ficam CANCELADOS a partir de '+new Date(corte).toLocaleString('pt-BR',{timeZone:TZ})+'.')) return;
   db.ref(B()+'/diaBingao').update({ativo:true,corte:corte,ligadoEm:Date.now()}).catch(erroDb);
 }
-function salvarCorteDia(){ const v=document.getElementById('diaCorte').value; if(!v) return; db.ref(B()+'/diaBingao').update({corte:new Date(v).getTime()}).catch(erroDb); }
+function salvarCorteDia(){ const v=document.getElementById('diaCorte').value; if(!v) return; db.ref(B()+'/diaBingao').update({corte:localM(v)}).catch(erroDb); }
 function nomeEquipeK(k){ const ls=lotesEquipeDe(k); const nm=ls.length&&(lotesEquipe[k][ls[0].key]||{}).equipe; if(nm) return nm; const g=listaGrupos().find(x=>chaveEquipe(x)===k); return g||k; }
 // Com quem está a cartela n pelos lotes entregues (vendedor ou equipe)
 function donoLote(n){
@@ -1782,7 +1795,7 @@ function renderDia(){
   if(document.activeElement!==ci) ci.value=paraLocal(corteDia()||corteSugerido());
   card.style.borderColor=at?'#4cd37b':'#9db4d8';
   bt.textContent=at?'Desligar modo dia do Bingão':'Ligar modo dia do Bingão'; bt.className=at?'b-cinza':'b-ouro';
-  st.innerHTML=at?'<b class="bom">🟢 LIGADO</b> desde '+new Date(diaB.ligadoEm||Date.now()).toLocaleString('pt-BR')+' • '+(fiadoCancelado()?'<b class="ruim">fiados não pagos estão CANCELADOS</b> (desde '+corteHora()+')':'fiados serão cancelados às <b>'+corteHora()+'</b>'):'⚪ Desligado. A conferência só considera as vendas registradas no sistema.';
+  st.innerHTML=at?'<b class="bom">🟢 LIGADO</b> desde '+new Date(diaB.ligadoEm||Date.now()).toLocaleString('pt-BR',{timeZone:TZ})+' • '+(fiadoCancelado()?'<b class="ruim">fiados não pagos estão CANCELADOS</b> (desde '+corteHora()+')':'fiados serão cancelados às <b>'+corteHora()+'</b>'):'⚪ Desligado. A conferência só considera as vendas registradas no sistema.';
   // destinos da reposição
   const sel=document.getElementById('repDest'), ant=sel.value;
   const eqs={}; listaGrupos().forEach(g=>{ eqs[chaveEquipe(g)]=g; }); Object.keys(lotesEquipe).forEach(k=>{ eqs[k]=nomeEquipeK(k); });
@@ -1845,7 +1858,7 @@ function numCartelaCampo(id){
 function codRecibo(n,c){ return (n+'-'+(c.ts||0).toString(36).toUpperCase().slice(-5)).toUpperCase(); }
 function soDig(s){ return String(s||'').replace(/\D/g,''); }
 function telFmt(t){ const d=soDig(t); return d.length>=10?'('+d.slice(0,2)+') '+d.slice(2,-4)+'-'+d.slice(-4):(d||'-'); }
-function dataHora(ts){ const d=new Date(ts); return d.toLocaleDateString('pt-BR')+' às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}); }
+function dataHora(ts){ const d=new Date(ts); return d.toLocaleDateString('pt-BR',{timeZone:TZ})+' às '+d.toLocaleTimeString('pt-BR',{timeZone:TZ,hour:'2-digit',minute:'2-digit'}); }
 function abrir2Via(n){
   const sit=situacaoCartela(n), c=cartelas[n];
   if(!matriz[n]){ alert('A cartela '+n+' não está na matriz.'); return; }
@@ -2172,7 +2185,7 @@ function editarDespesa(k){
 function verPagamentos(k){
   const d=despesas[k]; if(!d) return;
   const ps=Object.keys(d.pagamentos||{}).map(x=>d.pagamentos[x]).filter(Boolean).sort((a,b)=>(a.ts||0)-(b.ts||0));
-  alert('Pagamentos de "'+d.desc+'":\n\n'+(ps.length?ps.map(p=>new Date(p.ts||0).toLocaleDateString('pt-BR')+'  •  '+moeda(p.valor)).join('\n'):'Nenhum pagamento lançado.')+'\n\nTotal pago: '+moeda(d.realizado||0)+'\nPlanejado: '+moeda(d.valor));
+  alert('Pagamentos de "'+d.desc+'":\n\n'+(ps.length?ps.map(p=>new Date(p.ts||0).toLocaleDateString('pt-BR',{timeZone:TZ})+'  •  '+moeda(p.valor)).join('\n'):'Nenhum pagamento lançado.')+'\n\nTotal pago: '+moeda(d.realizado||0)+'\nPlanejado: '+moeda(d.valor));
 }
 function renderDespesasEResultado(vTotal,fiadoTotal,tTotal,entTotal){
   let fixos=0, varU=0;
@@ -2319,13 +2332,13 @@ function editarTarefa(k){
 }
 function delTarefa(k){ if(!confirm('Excluir esta tarefa?')) return; db.ref(B()+'/checklist/'+k).remove().catch(erroDb); }
 function fmtDataBR(s){ const p=String(s||'').split('-'); return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:s; }
-function hojeISO(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function hojeISO(){ return isoM(); }
 function renderChecklist(){
   const box=document.getElementById('ckLista'); if(!box) return;
   const hj=hojeISO();
   const ks=Object.keys(checklist).filter(k=>checklist[k]);
   let feitos=0, atr=0, semana=0;
-  const em7=new Date(); em7.setDate(em7.getDate()+7); const lim7=em7.getFullYear()+'-'+String(em7.getMonth()+1).padStart(2,'0')+'-'+String(em7.getDate()).padStart(2,'0');
+  const lim7=isoM(Date.now()+7*UM_DIA);
   ks.forEach(k=>{ const c=checklist[k]; if(c.feito) feitos++; else if(c.prazo && c.prazo<hj) atr++; else if(c.prazo && c.prazo<=lim7) semana++; });
   const tot=ks.length, pct=tot?Math.round(feitos*100/tot):0;
   document.getElementById('ckResumo').innerHTML = tot ? '<div class="grade">'
@@ -2352,7 +2365,7 @@ function renderChecklist(){
           +'<small style="display:block;color:#9db4d8">'
             +(c.resp?'👤 '+esc(c.resp)+' • ':'')
             +(c.prazo?'<span class="'+(at?'ruim':'')+'" style="'+(hoje?'color:#ffb74d;font-weight:bold':'')+'">📅 '+esc(fmtDataBR(c.prazo))+(at?' (ATRASADA)':'')+(hoje?' (HOJE)':'')+'</span>':'sem prazo')
-            +(c.feito&&c.feitoEm?' • ✅ feito em '+new Date(c.feitoEm).toLocaleDateString('pt-BR'):'')
+            +(c.feito&&c.feitoEm?' • ✅ feito em '+new Date(c.feitoEm).toLocaleDateString('pt-BR',{timeZone:TZ}):'')
             +(c.obs?'<br>📝 '+esc(c.obs):'')
           +'</small></span></label>'
           +'<div style="white-space:nowrap;text-align:right"><a href="#" style="color:#5aa9ff;font-size:12px" onclick="editarTarefa(\''+esc(k)+'\');return false">editar</a><br><a href="#" style="color:#ff8a80;font-size:12px" onclick="delTarefa(\''+esc(k)+'\');return false">excluir</a></div>'
@@ -2611,7 +2624,7 @@ function baixarCSV(modo){
     const c=cartelas[n]; if(!c||c.status==='devolvida') return;
     const f=faseDe(c,L);
     if(modo==='ds' && f!=='ds') return;
-    linhas.push([n,c.comprador,c.telefone,c.vendedorNome,String(c.valor).replace('.',','),c.pagamento||'',c.pagamento==='Fiado'?'FIADO - a receber':'Pago',c.dataPrevista||'',new Date(c.ts).toLocaleString('pt-BR'),NOMEFASE[f],c.comunidade||'',grupoDe(c.vendedorId)]);
+    linhas.push([n,c.comprador,c.telefone,c.vendedorNome,String(c.valor).replace('.',','),c.pagamento||'',c.pagamento==='Fiado'?'FIADO - a receber':'Pago',c.dataPrevista||'',new Date(c.ts).toLocaleString('pt-BR',{timeZone:TZ}),NOMEFASE[f],c.comunidade||'',grupoDe(c.vendedorId)]);
   });
   const csv='﻿'+linhas.map(l=>l.map(x=>'"'+String(x==null?'':x).replace(/"/g,'""')+'"').join(';')).join('\r\n');
   const el=document.createElement('a');
