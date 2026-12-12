@@ -2125,7 +2125,9 @@ function registrarPrestacao(){
   const nome=(vendedores[id]||{}).nome||'';
   if(!confirm('Registrar que '+nome+' prestou contas de '+q+' cartela(s), valor líquido '+moeda(v)+'?')) return;
   const novo=db.ref(B()+'/acertos').push();
-  novo.set({vendedorId:id,vendedorNome:nome,qtd:q,valor:v,obs:document.getElementById('pcObs').value.trim().slice(0,120),ts:Date.now()})
+  const agora=Date.now(), eqR=resumoEquipe(grupoDe(id), agora);
+  if(eqR){ eqR.prest+=q; eqR.aPrestar=Math.max(0,eqR.aPrestar-q); eqR.faltam=Math.max(0,eqR.faltam-q); }   // já conta esta prestação
+  novo.set(Object.assign({vendedorId:id,vendedorNome:nome,qtd:q,valor:v,obs:document.getElementById('pcObs').value.trim().slice(0,120),ts:agora}, eqR?{equipeResumo:eqR}:{}))
     .then(()=>{ ['pcQ','pcV','pcObs'].forEach(i=>document.getElementById(i).value=''); msg('msgPc','✅ Prestação registrada.');
       if(confirm('Prestação registrada!\n\nAbrir o comprovante para enviar ao vendedor?')) setTimeout(()=>abrirComprovante(novo.key),300); }).catch(erroDb);
 }
@@ -2134,7 +2136,8 @@ function registrarPrestacao(){
 // d = {numero, evento, quando(ms), vendedor, equipe, qtd, valor, obs, pct,
 //      pagas, bruto, comissao, liquido, prestadoQ, prestadoV, faltaQ, faltaV}
 function desenharComprovantePC(d, boneco){
-  const W=1080, H=1816, cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+  const EQ=d.equipeResumo||null, OFF=EQ?205:0;
+  const W=1080, H=1816+OFF, cv=document.createElement('canvas'); cv.width=W; cv.height=H;
   const g=cv.getContext('2d');
   const AZUL='#0b1d3a', OURO='#e0a91f', OURO2='#ffd24a', TINTA='#1d3f8f', CINZA='#5b6474';
   const fonte=(px,peso)=> (peso||'normal')+' '+px+'px "Segoe UI", Roboto, Arial, sans-serif';
@@ -2169,7 +2172,18 @@ function desenharComprovantePC(d, boneco){
   if(d.equipe) txt('Equipe: '+d.equipe,80,y+92,28,CINZA);
 
   // esta prestação (caixa destacada)
-  y=620;
+  if(EQ){
+    const by=592;
+    g.fillStyle='#eaf0fb'; g.strokeStyle='#1d3f8f'; g.lineWidth=3;
+    g.beginPath(); g.roundRect(70,by,W-140,185,22); g.fill(); g.stroke();
+    const nEq=String(EQ.nome||''), tEq=(/^equipe\b/i.test(nEq)?nEq:'Equipe '+nEq).toUpperCase()+'  •  CARTELAS DA EQUIPE';
+    txt(tEq,100,by+42,cabe(tEq,25,'bold',W-200),'#1d3f8f','bold');
+    txt(EQ.ent+' recebidas   •   '+EQ.prest+' já prestadas   •   '+EQ.dev+' devolvidas',100,by+88,29,'#2a3242');
+    const ok=EQ.faltam<=0;
+    txt(ok?'✔ Equipe sem cartelas pendentes':'Faltam prestar contas: '+EQ.faltam+(EQ.faltam===1?' cartela':' cartelas'),100,by+134,33,ok?'#1f7a3f':'#b3261e','bold');
+    if(!ok) txt('pagas a prestar: '+EQ.aPrestar+'   •   no fiado: '+EQ.fiado+'   •   ainda sem venda: '+EQ.semVenda,100,by+170,24,CINZA);
+  }
+  y=620+OFF;
   g.fillStyle='#fff3cf'; g.strokeStyle=OURO; g.lineWidth=3;
   g.beginPath(); g.roundRect(70,y,W-140,200,22); g.fill(); g.stroke();
   txt('VALOR ENTREGUE NESTA PRESTAÇÃO',W/2,y+50,26,'#8a6400','bold','center');
@@ -2177,7 +2191,7 @@ function desenharComprovantePC(d, boneco){
   txt(d.qtd+(d.qtd===1?' cartela conferida':' cartelas conferidas')+(d.obs?'  •  '+d.obs:''),W/2,y+176,cabe(d.qtd+' cartelas conferidas  •  '+(d.obs||''),28,'normal',W-200),CINZA,'normal','center');
 
   // situação até esta data
-  y=880;
+  y=880+OFF;
   txt('SITUAÇÃO DO VENDEDOR ATÉ ESTA DATA',80,y,26,AZUL,'bold');
   const linhas=[
     ['Cartelas pagas', String(d.pagas)],
@@ -2203,7 +2217,7 @@ function desenharComprovantePC(d, boneco){
   txt(quitado?'R$ 0,00':R(d.faltaV)+(d.faltaQ>0?'  ('+d.faltaQ+' cart.)':''),W-110,y+57,34,quitado?'#1f7a3f':'#b3261e','bold','right');
 
   // selo do gerente (carimbo)
-  const cx=W-250, cy=1571, r=150;
+  const cx=W-250, cy=1571+OFF, r=150;
   g.save(); g.translate(cx,cy); g.rotate(-0.21);
   g.globalAlpha=0.9; g.strokeStyle=TINTA; g.fillStyle=TINTA;
   g.lineWidth=7; g.beginPath(); g.arc(0,0,r,0,Math.PI*2); g.stroke();
@@ -2226,9 +2240,9 @@ function desenharComprovantePC(d, boneco){
   }
   g.restore();
   // assinatura e rodapé
-  txt('Recebido e conferido pelo gerente',80,1536,28,'#2a3242');
-  g.strokeStyle='#2a3242'; g.lineWidth=2; g.beginPath(); g.moveTo(80,1636); g.lineTo(640,1636); g.stroke();
-  txt('Gerente • '+(d.evento||'Bingão da Virada'),80,1674,24,CINZA);
+  txt('Recebido e conferido pelo gerente',80,1536+OFF,28,'#2a3242');
+  g.strokeStyle='#2a3242'; g.lineWidth=2; g.beginPath(); g.moveTo(80,1636+OFF); g.lineTo(640,1636+OFF); g.stroke();
+  txt('Gerente • '+(d.evento||'Bingão da Virada'),80,1674+OFF,24,CINZA);
   txt('Documento gerado pelo JD Vendas. Guarde este comprovante.',W/2,H-52,22,CINZA,'normal','center');
   return cv;
 }
@@ -2247,7 +2261,7 @@ function dadosComprovante(k,a,cartelasLista,acertosLista,pct,evento,equipe){
   const com=bruto*pct/100, liq=bruto-com, fv=Math.round((liq-pv)*100)/100;
   return {numero:'PC-'+String(k).replace(/[^A-Za-z0-9]/g,'').slice(-6).toUpperCase(), evento:evento||'Bingão da Virada', quando:ate,
     vendedor:a.vendedorNome||'', equipe:equipe||'', qtd:Number(a.qtd)||0, valor:Number(a.valor)||0, obs:a.obs||'', pct:pct,
-    pagas:pagas, bruto:bruto, comissao:com, liquido:liq, prestadoQ:pq, prestadoV:pv, faltaQ:Math.max(0,pagas-pq), faltaV:fv, fiadoQ:fq, fiadoV:fvv};
+    pagas:pagas, bruto:bruto, comissao:com, liquido:liq, prestadoQ:pq, prestadoV:pv, faltaQ:Math.max(0,pagas-pq), faltaV:fv, fiadoQ:fq, fiadoV:fvv, equipeResumo:a.equipeResumo||null};
 }
 function mostrarComprovante(d){
   carregarBoneco().then(img=>{
@@ -2269,12 +2283,36 @@ function mostrarComprovante(d){
   });
 }
 
+// situação das cartelas da equipe do vendedor, até o momento "ate"
+function resumoEquipe(nomeEq, ate){
+  nomeEq=String(nomeEq||'').trim(); if(!nomeEq) return null;
+  const kn=norm(nomeEq), ids=Object.keys(vendedores).filter(id=>norm(grupoDe(id))===kn);
+  if(!ids.length) return null;
+  const doTime=new Set(ids), lsEq=lotesEquipeDe(chaveEquipe(nomeEq));
+  let faixas=lsEq.slice(); ids.forEach(id=>{ faixas=faixas.concat(lotesDe(id)); });
+  const ent=totalFaixas(faixas);
+  let pagas=0, fiado=0, dev=0, usadas=0;
+  Object.keys(cartelas).forEach(n=>{ const c=cartelas[n]; if(!c) return; const x=Number(n);
+    const naFaixa=faixas.some(l=>x>=l.de&&x<=l.ate), doVend=doTime.has(c.vendedorId);
+    if(!naFaixa && !doVend) return;
+    if(naFaixa) usadas++;
+    if(c.status==='devolvida'){ dev++; return; }
+    if(!doVend) return;
+    if((c.ts||0)>ate) return;
+    const pago=c.pagamento!=='Fiado' && !(c.eraFiado && (c.pagoEm||0)>ate);
+    if(pago) pagas++; else fiado++; });
+  let prest=0; Object.keys(prestacoes).forEach(k=>{ const p=prestacoes[k]; if(p&&doTime.has(p.vendedorId)&&(p.ts||0)<=ate) prest+=Number(p.qtd)||0; });
+  const semVenda=Math.max(0,ent-usadas), aPrestar=Math.max(0,pagas-prest);
+  return {nome:nomeEq, ent:ent, prest:prest, dev:dev, aPrestar:aPrestar, fiado:fiado, semVenda:semVenda, faltam:Math.max(0,ent-prest-dev)};
+}
 function abrirComprovante(k){
   const a=prestacoes[k]; if(!a) return;
   const id=a.vendedorId;
   const cs=Object.keys(cartelas).map(n=>cartelas[n]).filter(c=>c&&c.vendedorId===id);
   const as=Object.keys(prestacoes).map(x=>prestacoes[x]).filter(x=>x&&x.vendedorId===id);
-  mostrarComprovante(dadosComprovante(k,a,cs,as,pctCom(),config.evento,grupoDe(id)));
+  const d=dadosComprovante(k,a,cs,as,pctCom(),config.evento,grupoDe(id));
+  if(!d.equipeResumo) d.equipeResumo=resumoEquipe(grupoDe(id), a.ts||0);
+  mostrarComprovante(d);
 }
 function excluirPrestacao(k){ if(!confirm('Excluir esta prestação de contas?')) return; db.ref(B()+'/acertos/'+k).remove().catch(erroDb); }
 
