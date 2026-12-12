@@ -82,6 +82,11 @@ td:first-child,th:first-child{text-align:left}
 .leg{display:flex;flex-wrap:wrap;gap:6px 12px;margin:8px 0;font-size:12px;color:#cfe0ff}
 .leg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px}
 .hbar{margin:6px 0;font-size:13px}.hbar .tr{background:#0b1d3a;border-radius:6px;height:14px;overflow:hidden;margin-top:3px}.hbar .tr div{height:100%}
+  #compOv{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.85);display:none;align-items:flex-start;justify-content:center;overflow:auto;padding:14px}
+  #compOv .comp-box{max-width:560px;width:100%}
+  #compOv .comp-bts{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  #compOv .comp-bts button{flex:1;min-width:110px;margin:0}
+  #compOv #compImg{width:100%;border-radius:10px;display:block}
 </style>
 </head>
 <body>
@@ -2099,7 +2104,7 @@ function renderPrestacao(){
     +(ids.length?'<tr style="font-weight:bold;background:#0b1d3a"><td>TOTAL</td><td>'+T.q+'</td><td>'+moeda(T.b)+'</td><td>'+moeda(T.com)+'</td><td>'+moeda(T.liq)+'</td><td>'+T.pq+'</td><td>'+moeda(T.pv)+'</td><td>'+T.fq+'</td><td>'+moeda(T.fv)+'</td></tr>':'<tr><td colspan="9" style="color:#9db4d8">Nenhum vendedor.</td></tr>');
   const ks=Object.keys(prestacoes).filter(k=>prestacoes[k]).sort((a,b)=>(prestacoes[b].ts||0)-(prestacoes[a].ts||0));
   document.getElementById('listaPc').innerHTML=ks.map(k=>{ const a=prestacoes[k];
-    return '<div class="item"><div><b>'+esc(a.vendedorNome)+'</b> • '+(Number(a.qtd)||0)+' cartela(s)<small>'+fmtDH(a.ts)+(a.obs?' • '+esc(a.obs):'')+'</small></div><div style="text-align:right">'+moeda(a.valor)+'<br><a href="#" style="color:#ff8a80;font-size:12px" onclick="excluirPrestacao(\''+esc(k)+'\');return false">excluir</a></div></div>'; }).join('')||'<div style="color:#9db4d8">Nenhuma prestação registrada.</div>';
+    return '<div class="item"><div><b>'+esc(a.vendedorNome)+'</b> • '+(Number(a.qtd)||0)+' cartela(s)<small>'+fmtDH(a.ts)+(a.obs?' • '+esc(a.obs):'')+'</small></div><div style="text-align:right">'+moeda(a.valor)+'<br><a href="#" style="color:#ffd24a;font-size:12px" onclick="abrirComprovante(\''+esc(k)+'\');return false">🧾 comprovante</a> • <a href="#" style="color:#ff8a80;font-size:12px" onclick="excluirPrestacao(\''+esc(k)+'\');return false">excluir</a></div></div>'; }).join('')||'<div style="color:#9db4d8">Nenhuma prestação registrada.</div>';
   sugerirPrestacao(true);
 }
 function sugerirPrestacao(soTexto){
@@ -2119,8 +2124,152 @@ function registrarPrestacao(){
   if(q===0 && v===0){ msg('msgPc','Informe a quantidade ou o valor.'); return; }
   const nome=(vendedores[id]||{}).nome||'';
   if(!confirm('Registrar que '+nome+' prestou contas de '+q+' cartela(s), valor líquido '+moeda(v)+'?')) return;
-  db.ref(B()+'/acertos').push({vendedorId:id,vendedorNome:nome,qtd:q,valor:v,obs:document.getElementById('pcObs').value.trim().slice(0,120),ts:Date.now()})
-    .then(()=>{ ['pcQ','pcV','pcObs'].forEach(i=>document.getElementById(i).value=''); msg('msgPc','✅ Prestação registrada.'); }).catch(erroDb);
+  const novo=db.ref(B()+'/acertos').push();
+  novo.set({vendedorId:id,vendedorNome:nome,qtd:q,valor:v,obs:document.getElementById('pcObs').value.trim().slice(0,120),ts:Date.now()})
+    .then(()=>{ ['pcQ','pcV','pcObs'].forEach(i=>document.getElementById(i).value=''); msg('msgPc','✅ Prestação registrada.');
+      if(confirm('Prestação registrada!\n\nAbrir o comprovante para enviar ao vendedor?')) setTimeout(()=>abrirComprovante(novo.key),300); }).catch(erroDb);
+}
+
+/* ---------- COMPROVANTE DE PRESTAÇÃO DE CONTAS (imagem para enviar ao vendedor) ---------- */
+// d = {numero, evento, quando(ms), vendedor, equipe, qtd, valor, obs, pct,
+//      pagas, bruto, comissao, liquido, prestadoQ, prestadoV, faltaQ, faltaV}
+function desenharComprovantePC(d, boneco){
+  const W=1080, H=1700, cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+  const g=cv.getContext('2d');
+  const AZUL='#0b1d3a', OURO='#e0a91f', OURO2='#ffd24a', TINTA='#1d3f8f', CINZA='#5b6474';
+  const fonte=(px,peso)=> (peso||'normal')+' '+px+'px "Segoe UI", Roboto, Arial, sans-serif';
+  const R=v=>'R$ '+(Number(v)||0).toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+  const dh=ms=>{ const o={timeZone:'America/Manaus'}; const x=new Date(ms);
+    return x.toLocaleDateString('pt-BR',o)+' às '+x.toLocaleTimeString('pt-BR',Object.assign({hour:'2-digit',minute:'2-digit'},o)); };
+  function txt(t,x,y,px,cor,peso,al){ g.font=fonte(px,peso); g.fillStyle=cor; g.textAlign=al||'left'; g.fillText(t,x,y); }
+  function cabe(t,px,peso,max){ g.font=fonte(px,peso); while(px>14 && g.measureText(t).width>max){ px-=2; g.font=fonte(px,peso); } return px; }
+
+  // papel
+  g.fillStyle='#fffaf0'; g.fillRect(0,0,W,H);
+  g.strokeStyle=OURO; g.lineWidth=6; g.strokeRect(18,18,W-36,H-36);
+  g.strokeStyle='rgba(224,169,31,0.45)'; g.lineWidth=2; g.strokeRect(32,32,W-64,H-64);
+
+  // cabeçalho
+  g.fillStyle=AZUL; g.fillRect(32,32,W-64,230);
+  if(boneco){ const bh=210, bw=bh*boneco.width/boneco.height; g.drawImage(boneco,60,42,bw,bh); }
+  const ev=(d.evento||'BINGÃO DA VIRADA').toUpperCase();
+  txt(ev,215,118,cabe(ev,62,'bold',800),OURO2,'bold');
+  txt('JD Show de Prêmios  •  JD Vendas',217,168,32,'#c9d6ee');
+  txt('Painel do Gerente',217,212,26,'#8fa6cc');
+
+  // título
+  txt('COMPROVANTE DE PRESTAÇÃO DE CONTAS',W/2,330,40,AZUL,'bold','center');
+  txt('Nº '+d.numero+'   •   '+dh(d.quando)+' (horário de Manaus)',W/2,378,27,CINZA,'normal','center');
+  g.fillStyle=OURO; g.fillRect(80,405,W-160,4);
+
+  // vendedor
+  let y=470;
+  txt('VENDEDOR',80,y,24,CINZA,'bold');
+  txt(d.vendedor||'-',80,y+50,cabe(d.vendedor||'-',46,'bold',W-160),AZUL,'bold');
+  if(d.equipe) txt('Equipe: '+d.equipe,80,y+92,28,CINZA);
+
+  // esta prestação (caixa destacada)
+  y=620;
+  g.fillStyle='#fff3cf'; g.strokeStyle=OURO; g.lineWidth=3;
+  g.beginPath(); g.roundRect(70,y,W-140,200,22); g.fill(); g.stroke();
+  txt('VALOR ENTREGUE NESTA PRESTAÇÃO',W/2,y+50,26,'#8a6400','bold','center');
+  txt(R(d.valor),W/2,y+128,76,AZUL,'bold','center');
+  txt(d.qtd+(d.qtd===1?' cartela conferida':' cartelas conferidas')+(d.obs?'  •  '+d.obs:''),W/2,y+176,cabe(d.qtd+' cartelas conferidas  •  '+(d.obs||''),28,'normal',W-200),CINZA,'normal','center');
+
+  // situação até esta data
+  y=880;
+  txt('SITUAÇÃO DO VENDEDOR ATÉ ESTA DATA',80,y,26,AZUL,'bold');
+  const linhas=[
+    ['Cartelas pagas', String(d.pagas)],
+    ['Valor das cartelas pagas', R(d.bruto)],
+    ['Comissão do vendedor ('+String(d.pct).replace('.',',')+'%)', '- '+R(d.comissao)],
+    ['Líquido a prestar', R(d.liquido)],
+    ['Total já prestado (com esta)', R(d.prestadoV)+'  ('+d.prestadoQ+' cart.)'],
+  ];
+  y+=24;
+  linhas.forEach((l,i)=>{
+    const yy=y+i*58;
+    if(i%2===0){ g.fillStyle='rgba(11,29,58,0.05)'; g.fillRect(80,yy,W-160,58); }
+    txt(l[0],100,yy+39,30,'#2a3242');
+    txt(l[1],W-100,yy+39,30,AZUL,'bold','right');
+  });
+  y+=linhas.length*58+20;
+  const quitado=d.faltaV<=0.009;
+  g.fillStyle=quitado?'#e3f6e8':'#fde7e5'; g.strokeStyle=quitado?'#2e9e55':'#d64541'; g.lineWidth=3;
+  g.beginPath(); g.roundRect(80,y,W-160,88,16); g.fill(); g.stroke();
+  txt(quitado?'✔ SITUAÇÃO QUITADA':'SALDO PENDENTE',110,y+57,34,quitado?'#1f7a3f':'#b3261e','bold');
+  txt(quitado?'R$ 0,00':R(d.faltaV)+(d.faltaQ>0?'  ('+d.faltaQ+' cart.)':''),W-110,y+57,34,quitado?'#1f7a3f':'#b3261e','bold','right');
+
+  // selo do gerente (carimbo)
+  const cx=W-250, cy=1455, r=150;
+  g.save(); g.translate(cx,cy); g.rotate(-0.21);
+  g.globalAlpha=0.9; g.strokeStyle=TINTA; g.fillStyle=TINTA;
+  g.lineWidth=7; g.beginPath(); g.arc(0,0,r,0,Math.PI*2); g.stroke();
+  g.lineWidth=3; g.beginPath(); g.arc(0,0,r-16,0,Math.PI*2); g.stroke();
+  g.beginPath(); g.arc(0,0,r-62,0,Math.PI*2); g.stroke();
+  // texto em volta
+  function arco(t,raio,ini,fim,px,emBaixo){
+    g.font=fonte(px,'bold'); g.textAlign='center'; const n=t.length, passo=(fim-ini)/(n-1);
+    for(let i=0;i<n;i++){ const a=ini+passo*i; g.save(); g.rotate(a); g.translate(0,emBaixo?raio:-raio); g.fillText(t[i],0,0); g.restore(); }
+  }
+  arco('GERENTE • '+(d.evento||'BINGÃO DA VIRADA').toUpperCase(),r-40,-1.6,1.6,22,false);
+  arco('CONFERIDO • '+new Date(d.quando).toLocaleDateString('pt-BR',{timeZone:'America/Manaus'}),r-20,1.0,-1.0,21,true);
+  // boneco no centro
+  if(boneco){
+    g.save(); g.beginPath(); g.arc(0,0,r-66,0,Math.PI*2); g.clip();
+    g.globalAlpha=1; g.fillStyle='#fffaf0'; g.fill();
+    const lado=(r-66)*2, sx=boneco.width*0.22, sw=boneco.width*0.56, sh=sw;   // rosto e peito
+    g.drawImage(boneco,sx,boneco.height*0.0,sw,sh,-lado/2,-lado/2,lado,lado);
+    g.restore();
+  }
+  g.restore();
+  // assinatura e rodapé
+  txt('Recebido e conferido pelo gerente',80,1420,28,'#2a3242');
+  g.strokeStyle='#2a3242'; g.lineWidth=2; g.beginPath(); g.moveTo(80,1520); g.lineTo(640,1520); g.stroke();
+  txt('Gerente • '+(d.evento||'Bingão da Virada'),80,1558,24,CINZA);
+  txt('Documento gerado pelo JD Vendas. Guarde este comprovante.',W/2,H-52,22,CINZA,'normal','center');
+  return cv;
+}
+
+let _bonecoImg=null;
+function carregarBoneco(){ return new Promise(ok=>{ if(_bonecoImg) return ok(_bonecoImg); const i=new Image(); i.onload=()=>{ _bonecoImg=i; ok(i); }; i.onerror=()=>ok(null); i.src='/boneco.png'; }); }
+// situação do vendedor ATÉ o momento da prestação (o comprovante antigo continua igual depois)
+function dadosComprovante(k,a,cartelasLista,acertosLista,pct,evento,equipe){
+  const ate=a.ts||0; let pagas=0,bruto=0;
+  cartelasLista.forEach(c=>{ if(!c||c.status==='devolvida'||c.pagamento==='Fiado') return;
+    const t=(c.eraFiado&&c.pagoEm)?c.pagoEm:(c.ts||0); if(t<=ate){ pagas++; bruto+=Number(c.valor)||0; } });
+  let pq=0,pv=0; acertosLista.forEach(x=>{ if(x&&(x.ts||0)<=ate){ pq+=Number(x.qtd)||0; pv+=Number(x.valor)||0; } });
+  const com=bruto*pct/100, liq=bruto-com, fv=Math.round((liq-pv)*100)/100;
+  return {numero:'PC-'+String(k).replace(/[^A-Za-z0-9]/g,'').slice(-6).toUpperCase(), evento:evento||'Bingão da Virada', quando:ate,
+    vendedor:a.vendedorNome||'', equipe:equipe||'', qtd:Number(a.qtd)||0, valor:Number(a.valor)||0, obs:a.obs||'', pct:pct,
+    pagas:pagas, bruto:bruto, comissao:com, liquido:liq, prestadoQ:pq, prestadoV:pv, faltaQ:Math.max(0,pagas-pq), faltaV:fv};
+}
+function mostrarComprovante(d){
+  carregarBoneco().then(img=>{
+    const cv=desenharComprovantePC(d,img), url=cv.toDataURL('image/png'), nome='comprovante-'+d.numero+'.png';
+    let ov=document.getElementById('compOv');
+    if(!ov){ ov=document.createElement('div'); ov.id='compOv'; document.body.appendChild(ov); }
+    ov.innerHTML='<div class="comp-box"><div class="comp-bts"><button class="b-ouro" id="compEnviar">📤 Enviar</button><button class="b-cinza" id="compBaixar">⬇️ Baixar imagem</button><button class="b-cinza" id="compFechar">✕ Fechar</button></div><img id="compImg" alt="Comprovante de prestação de contas"></div>';
+    ov.querySelector('#compImg').src=url; ov.style.display='flex';
+    const fechar=()=>{ ov.style.display='none'; };
+    ov.querySelector('#compFechar').onclick=fechar;
+    ov.onclick=e=>{ if(e.target===ov) fechar(); };
+    const baixar=()=>{ const l=document.createElement('a'); l.href=url; l.download=nome; document.body.appendChild(l); l.click(); l.remove(); };
+    ov.querySelector('#compBaixar').onclick=baixar;
+    ov.querySelector('#compEnviar').onclick=()=>{ cv.toBlob(b=>{
+      const f=new File([b],nome,{type:'image/png'});
+      if(navigator.canShare && navigator.canShare({files:[f]})) navigator.share({files:[f], title:'Comprovante '+d.numero, text:'Comprovante de prestação de contas - '+d.evento}).catch(()=>{});
+      else { alert('Este aparelho não envia direto. A imagem será baixada: depois é só anexar no WhatsApp.'); baixar(); }
+    },'image/png'); };
+  });
+}
+
+function abrirComprovante(k){
+  const a=prestacoes[k]; if(!a) return;
+  const id=a.vendedorId;
+  const cs=Object.keys(cartelas).map(n=>cartelas[n]).filter(c=>c&&c.vendedorId===id);
+  const as=Object.keys(prestacoes).map(x=>prestacoes[x]).filter(x=>x&&x.vendedorId===id);
+  mostrarComprovante(dadosComprovante(k,a,cs,as,pctCom(),config.evento,grupoDe(id)));
 }
 function excluirPrestacao(k){ if(!confirm('Excluir esta prestação de contas?')) return; db.ref(B()+'/acertos/'+k).remove().catch(erroDb); }
 
