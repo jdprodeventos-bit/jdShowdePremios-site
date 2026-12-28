@@ -327,6 +327,13 @@ let sincronizando = false;
 let ultimasTodas = {};
 let AMBV = 'real', lotesObj = {};
 function BV(){ return AMBV==='treino' ? 'equipeVendasTreino' : 'equipeVendas'; }
+// ----- prazo final dos fiados (o mesmo do painel do gerente): depois dele, fiado não pago está CANCELADO -----
+const FIADO_DEF = '2026-12-31T12:00';   // horário de Manaus
+let corteFiadoDb = 0;
+function corteFiado(){ return corteFiadoDb || Date.parse(String((config && config.fiadoLimite) || FIADO_DEF) + ':00-04:00') || 0; }
+function fiadoEncerrado(){ const c = corteFiado(); return c > 0 && Date.now() >= c; }
+function prazoFiadoTxt(){ const c = corteFiado(); return c ? new Date(c).toLocaleString('pt-BR',{timeZone:'America/Manaus',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).replace(',',' às') : ''; }
+function prazoFiadoIso(){ const c = corteFiado(); return c ? new Date(c - 4*3600000).toISOString().slice(0,10) : ''; }
 // ----- lote da equipe: qualquer membro da equipe pode vender (as cartelas físicas passam de mão em mão) -----
 let loteEquipeObj = {}, cartelasEquipe = {}, refsEquipe = [], chaveEqAtual = null;
 // mesma regra do painel do gerente: nome sem acento/maiúscula e sem caracteres proibidos no Firebase
@@ -476,6 +483,7 @@ function iniciar(id){
     escutarEquipe();
     desenhar();
   });
+  db.ref(BV()+'/diaBingao/corte').on('value',s=>{ corteFiadoDb=Number(s.val())||0; desenhar(); });
   db.ref('equipeVendas/config').on('value',s=>{
     config = s.val()||{evento:'',preco:0};
     desenhar();
@@ -692,8 +700,11 @@ function itemFiado(n){
     +(vAm?' <span class="pend" style="background:#ff9f1c;color:#1a1a1a">🔔 VENCE AMANHÃ</span>':'')+(vHj?' <span class="pend" style="background:#ff9f1c;color:#1a1a1a">🔔 VENCE HOJE</span>':'')
     +'<small>'+esc(fmtTel(c.telefone))+(c.comunidade?' • 📍 '+esc(c.comunidade):'')+'</small>'
     +'<small>Vendida em '+new Date(c.ts||0).toLocaleDateString('pt-BR',{timeZone:TZ})+' • Pagar até: <span class="'+(atr?'atraso':'')+'">'+esc(fmtData(c.dataPrevista))+(atr?' (ATRASADO)':'')+'</span></small></div><div>'+moeda(c.valor)+'</div></div>'
-    +'<div class="linha"><button class="b-ouro" style="margin-top:6px;padding:10px;font-size:14px" onclick="receberFiado(\''+esc(n)+'\')">💰 Recebi</button>'
-    +'<button class="b-cinza" style="margin-top:6px;padding:10px;font-size:14px" onclick="desistirFiado(\''+esc(n)+'\')">↩️ Desistiu</button></div>'
+    +(fiadoEncerrado()
+      ? '<div style="margin-top:6px;color:#ff8a80;font-weight:bold">🚫 CANCELADA — o prazo dos fiados terminou ('+esc(prazoFiadoTxt())+'). Recolha a cartela com o cliente.</div>'
+        +'<button class="b-cinza" style="margin-top:6px;padding:10px;font-size:14px" onclick="desistirFiado(\''+esc(n)+'\')">📥 Recolhi a cartela</button>'
+      : '<div class="linha"><button class="b-ouro" style="margin-top:6px;padding:10px;font-size:14px" onclick="receberFiado(\''+esc(n)+'\')">💰 Recebi</button>'
+        +'<button class="b-cinza" style="margin-top:6px;padding:10px;font-size:14px" onclick="desistirFiado(\''+esc(n)+'\')">↩️ Desistiu</button></div>')
     +'<button class="btcomp" onclick="verComprovante(\''+esc(n)+'\')">🧾 Comprovante (reserva)</button></div>';
 }
 function listaFiadosAtuais(){
@@ -864,8 +875,10 @@ async function registrarVenda(){
   if(!pag){ mostrar('msgVenda','Escolha a forma de pagamento.','erro'); return; }
   const prev = document.getElementById('vPrev').value;
   if(pag==='Fiado'){
+    if(fiadoEncerrado()){ mostrar('msgVenda','⛔ O prazo dos fiados terminou ('+prazoFiadoTxt()+'). Agora só venda paga (Dinheiro, Pix ou Cartão).','erro'); return; }
     if(!prev){ mostrar('msgVenda','Informe a data prevista para o pagamento.','erro'); return; }
     if(prev<hojeStr()){ mostrar('msgVenda','A data prevista não pode ser no passado.','erro'); return; }
+    if(prazoFiadoIso() && prev>prazoFiadoIso()){ mostrar('msgVenda','A data prevista não pode passar do prazo final dos fiados: '+prazoFiadoTxt()+'.','erro'); return; }
   }
   if(!confirm('Confirmar venda da cartela '+n+' para '+nome+' por '+moeda(config.preco)+'?')) return;
   const dados = {
@@ -1168,12 +1181,16 @@ function formaEscolhida(f){ const m=document.getElementById('modalForma'); m.sty
 function mudouPag(){
   const f=document.getElementById('vPag').value==='Fiado';
   document.getElementById('boxPrev').classList.toggle('oculto',!f);
-  if(f) document.getElementById('vPrev').min=hojeStr();
+  if(f){ document.getElementById('vPrev').min=hojeStr(); if(prazoFiadoIso()) document.getElementById('vPrev').max=prazoFiadoIso();
+    if(fiadoEncerrado()) mostrar('msgVenda','⛔ O prazo dos fiados terminou ('+prazoFiadoTxt()+'). Agora só venda paga.','erro');
+    else if(prazoFiadoTxt()) mostrar('msgVenda','⏰ Atenção: fiado só vale se for pago até '+prazoFiadoTxt()+'. Depois disso a cartela é CANCELADA.','ok'); }
 }
 function receberFiado(n){
+  if(fiadoEncerrado()){ alert('⛔ O prazo dos fiados terminou ('+prazoFiadoTxt()+').\n\nA cartela '+n+' está CANCELADA e não pode mais ser recebida. Recolha a cartela com o cliente e toque em "Recolhi a cartela".'); return; }
   if(!navigator.onLine){ alert('Precisa de internet para registrar o recebimento.'); return; }
   escolherForma(async f=>{
     try{
+      if(fiadoEncerrado()){ mostrar('msgFiado','⛔ O prazo dos fiados terminou. A cartela '+n+' está CANCELADA.','erro'); return; }
       const ref=db.ref(BV()+'/cartelas/'+n);
       const a=(await comTempo(ref.once('value'),12000)).val();
       if(!a || a.vendedorId!==eu.id || a.pagamento!=='Fiado'){ mostrar('msgFiado','Essa cartela não está mais como fiado.','erro'); return; }
@@ -1182,21 +1199,26 @@ function receberFiado(n){
     }catch(e){ mostrar('msgFiado','Sem conexão. Tente de novo com sinal.','erro'); }
   });
 }
+function semNulos(o){ const r={}; Object.keys(o).forEach(k=>{ if(o[k]!==null && o[k]!==undefined) r[k]=o[k]; }); return r; }
 async function desistirFiado(n){
-  if(!navigator.onLine){ alert('Precisa de internet para registrar a desistência.'); return; }
-  if(!confirm('O comprador desistiu da cartela '+n+'? Ela volta a ficar disponível com você para vender de novo.')) return;
+  if(!navigator.onLine){ alert('Precisa de internet para registrar.'); return; }
+  const pos=fiadoEncerrado();   // depois do prazo: a cartela recolhida vai para o gerente (devolvida), não volta para o vendedor
+  if(!confirm(pos?'Você RECOLHEU a cartela '+n+' com o cliente?\n\nEla fica como DEVOLVIDA: entregue a cartela ao gerente.':'O comprador desistiu da cartela '+n+'? Ela volta a ficar disponível com você para vender de novo.')) return;
   try{
     const ref=db.ref(BV()+'/cartelas/'+n);
     const a=(await comTempo(ref.once('value'),12000)).val();
     if(!a || a.vendedorId!==eu.id || a.pagamento!=='Fiado'){ mostrar('msgFiado','Essa cartela não está mais como fiado.','erro'); return; }
     const chave=db.ref(BV()+'/desistencias').push().key;
     const upd={};
-    upd[BV()+'/cartelas/'+n]=null;
+    upd[BV()+'/cartelas/'+n]=pos?semNulos({vendedorId:a.vendedorId, vendedorNome:a.vendedorNome||'', equipeKey:a.equipeKey||null, equipe:a.equipe||null, status:'devolvida', recolhidaFiado:true, comprador:a.comprador||'', ts:Date.now()}):null;
     upd[BV()+'/desistencias/'+chave]={n:Number(n), vendedorId:a.vendedorId, vendedorNome:a.vendedorNome, comprador:a.comprador, telefone:a.telefone, valor:a.valor, dataPrevista:a.dataPrevista||'', ts:a.ts, desistiuEm:Date.now()};
     await comTempo(db.ref().update(upd),12000);
-    mostrar('msgFiado','Cartela '+n+' liberada novamente.','ok');
+    mostrar('msgFiado',pos?'📥 Cartela '+n+' registrada como recolhida. Entregue ao gerente.':'Cartela '+n+' liberada novamente.','ok');
   }catch(e){ mostrar('msgFiado','Sem conexão. Tente de novo com sinal.','erro'); }
 }
+
+// redesenha quando o prazo dos fiados vence (os botões mudam para CANCELADA / Recolhi)
+let _fiadoEnc=null; setInterval(()=>{ try{ const e=fiadoEncerrado(); if(_fiadoEnc!==null && e!==_fiadoEnc) desenhar(); _fiadoEnc=e; }catch(err){} },30000);
 
 /* ---------- SINCRONIZAÇÃO ---------- */
 function enviarItem(item){

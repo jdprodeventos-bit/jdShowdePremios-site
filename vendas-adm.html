@@ -65,7 +65,7 @@ td:first-child,th:first-child{text-align:left}
 .abas{display:flex;gap:6px;overflow-x:auto;position:sticky;top:0;background:#0b1d3a;padding:8px 0;margin-bottom:10px;z-index:10}
 .abas button{flex:0 0 auto;margin:0;background:#14305f;color:#9db4d8;border:2px solid #2a4d8f;padding:9px 12px;font-size:13px}
 .abas button.ativa{background:#ffd24a;color:#1a1a1a;border-color:#ffd24a}
-.bom{color:#4cd37b}.ruim{color:#ff8a80}
+.bom{color:#4cd37b}.ruim{color:#ff8a80}.aviso{color:#ffb74d}
 .barra{background:#0b1d3a;border-radius:8px;height:16px;overflow:hidden;margin:6px 0}
 .barra div{height:100%;background:#4cd37b}
 .fs-ds{background:#3d3200}
@@ -359,19 +359,28 @@ td:first-child,th:first-child{text-align:left}
   <div class="card" data-aba="sorteio" id="cardDia" style="border:2px solid #9db4d8">
     <h2>🎉 Modo dia do Bingão</h2>
     <div id="diaStatus" style="font-size:14px;margin-bottom:8px"></div>
-    <div class="linha"><div><label>Fiados ainda não pagos ficam CANCELADOS a partir de</label><input type="datetime-local" id="diaCorte" onchange="salvarCorteDia()"></div></div>
+    <div class="linha"><div><label>⏰ PRAZO DOS FIADOS: não pagos ficam CANCELADOS automaticamente a partir de</label><input type="datetime-local" id="diaCorte" onchange="salvarCorteDia()"></div></div>
     <button id="diaBtn" class="b-ouro" onclick="alternarDia()">Ligar modo dia do Bingão</button>
-    <div style="font-size:12px;color:#9db4d8;margin-top:6px">Com o modo ligado, a conferência passa a valer também para as cartelas que estão nos lotes dos vendedores e equipes sem venda registrada (<b>VENDA DO DIA</b>) e para as <b>cartelas de reposição</b> entregues abaixo. Sobras que não foram entregues a ninguém não valem. Fiado não pago até o horário acima fica <b>CANCELADO</b>.</div>
+    <div style="font-size:12px;color:#9db4d8;margin-top:6px">O cancelamento dos fiados acontece sozinho no prazo acima, com o modo ligado ou não. Com o modo ligado, a conferência passa a valer também para as cartelas que estão nos lotes dos vendedores e equipes sem venda registrada (<b>VENDA DO DIA</b> — as cartelas da praça) e para a <b>reposição</b> abaixo. Sobras que não foram entregues a ninguém não valem.</div>
+  </div>
+
+  <div class="card" data-aba="sorteio" id="cardCanc" style="border:2px solid #ff8a80">
+    <h2>🚫 Cartelas CANCELADAS — anunciar antes do Bingão</h2>
+    <div id="cancLista"></div>
   </div>
 
   <div class="card" data-aba="sorteio">
-    <h2>📦 Cartelas de reposição</h2>
-    <div style="font-size:13px;color:#9db4d8;margin-bottom:6px">Sobras (devolvidas ou nunca entregues) que você entrega no dia a um vendedor ou equipe. Elas contam na venda do dia de quem recebeu, com a observação <b>(Reposição)</b>.</div>
-    <div class="linha"><div><label>Entregar para</label><select id="repDest"></select></div></div>
-    <div class="linha"><div><label>Números das cartelas (separe por vírgula; faixa com hífen)</label><input id="repNums" placeholder="Ex.: 37, 152, 980-985" onkeydown="if(event.key==='Enter')entregarReposicao()"></div></div>
-    <button class="b-azul" onclick="entregarReposicao()">Entregar reposição</button>
+    <h2>📦 Reposição (por quantidade)</h2>
+    <div style="font-size:13px;color:#9db4d8;margin-bottom:6px">Cartelas devolvidas na pré-venda que você repassa no dia. Registre só <b>QUANTAS</b> entregou e, na prestação de contas, <b>QUANTAS voltaram</b>. As que voltarem ficam com você (monte de sobras): se uma delas for sorteada, <b>não vale</b>.</div>
+    <div class="linha"><div><label>Vendedor ou equipe</label><select id="repDest"></select></div><div><label>Quantidade</label><input id="repQtd" inputmode="numeric" placeholder="Ex.: 30"></div></div>
+    <div class="linha"><button class="b-azul" onclick="movRepQtd('entrega')">📤 Entreguei</button><button class="b-ouro" onclick="movRepQtd('volta')">📥 Voltaram</button></div>
     <div id="msgRep" class="msg"></div>
     <div id="repLista" style="margin-top:8px"></div>
+    <details style="margin-top:8px"><summary style="font-size:12px;color:#9db4d8;cursor:pointer">Reposição por número de cartela (se precisar)</summary>
+      <div class="linha"><div><label>Números das cartelas (separe por vírgula; faixa com hífen) — vai para o vendedor/equipe escolhido acima</label><input id="repNums" placeholder="Ex.: 37, 152, 980-985" onkeydown="if(event.key==='Enter')entregarReposicao()"></div></div>
+      <button class="b-azul b-peq" onclick="entregarReposicao()">Entregar reposição por número</button>
+      <div id="repListaNum" style="margin-top:6px"></div>
+    </details>
   </div>
 
   <div class="card" data-aba="sorteio">
@@ -654,7 +663,7 @@ const db = firebase.database();
 
 let conflitos = {}, desistencias = {}, despesas = {}, checklist = {};
 function pctCom(){ return (config.comissaoPct!=null && config.comissaoPct!=='' && !isNaN(Number(config.comissaoPct))) ? Number(config.comissaoPct) : 20; }
-const DS_DEF='2026-12-26T14:00', PRE_DEF='2026-12-31T13:00';
+const DS_DEF='2026-12-26T14:00', PRE_DEF='2026-12-31T13:00', FIADO_DEF='2026-12-31T12:00';   // FIADO_DEF: prazo final dos fiados (Manaus)
 let vendedores = {}, cartelas = {}, cadastros = {}, config = {evento:'',preco:0}, prestacoes = {};
 let vendedoresAll = {}, lotesTreino = {}, refsAmb = [];
 let lotesEquipe = {};   // lotes entregues às equipes: B()/lotesEquipe/{chave da equipe}/{id} = {de, ate, data, equipe}
@@ -742,6 +751,7 @@ function escutarAmbiente(){
   o(B()+'/lotesEquipe',s=>{ lotesEquipe=s.val()||{}; desenhar(); });
   o(B()+'/diaBingao',s=>{ diaB=s.val()||{}; renderSorteio(); conferirCartela(); });
   o(B()+'/reposicao',s=>{ reposicao=s.val()||{}; renderSorteio(); conferirCartela(); });
+  o(B()+'/reposicaoQtd',s=>{ repQtd=s.val()||{}; renderSorteio(); conferirCartela(); });
   o(B()+'/segundaVia',s=>{ segundaVia=s.val()||{}; renderSorteio(); conferirCartela(); });
   escutarSorteio();
 }
@@ -863,7 +873,7 @@ function trocarAmbiente(a){
   if(a==='treino' && config.treinamentoEncerrado){ alert('O treinamento foi encerrado. Para voltar a usá-lo, reabra o treinamento na aba Config.'); return; }
   if(a===AMB) return;
   AMB=a; try{ localStorage.setItem('jd_adm_amb',a); }catch(e){}
-  checklist={}; cartelas={}; despesas={}; desistencias={}; conflitos={}; prestacoes={}; matriz={}; lotesTreino={}; lotesEquipe={}; sorteio={numeros:'',max:75}; diaB={}; reposicao={}; segundaVia={};
+  checklist={}; cartelas={}; despesas={}; desistencias={}; conflitos={}; prestacoes={}; matriz={}; lotesTreino={}; lotesEquipe={}; sorteio={numeros:'',max:75}; diaB={}; reposicao={}; repQtd={}; segundaVia={};
   filtrarVendedores(); marcarAmbienteUI(); escutarAmbiente(); desenhar();
   window.scrollTo(0,0);
 }
@@ -871,7 +881,7 @@ function marcarAmbienteUI(){
   const enc=!!config.treinamentoEncerrado;
   if(AMB==='treino' && enc){   // treinamento encerrado: passa a LER e GRAVAR no REAL (antes só trocava a gravação e a tela continuava lendo o treino)
     AMB='real'; try{ localStorage.setItem('jd_adm_amb','real'); }catch(e){}
-    checklist={}; cartelas={}; despesas={}; desistencias={}; conflitos={}; prestacoes={}; matriz={}; lotesTreino={}; lotesEquipe={}; sorteio={numeros:'',max:75}; diaB={}; reposicao={}; segundaVia={};
+    checklist={}; cartelas={}; despesas={}; desistencias={}; conflitos={}; prestacoes={}; matriz={}; lotesTreino={}; lotesEquipe={}; sorteio={numeros:'',max:75}; diaB={}; reposicao={}; repQtd={}; segundaVia={};
     filtrarVendedores(); escutarAmbiente();
   }
   const bt=document.getElementById('ambTreino'), br=document.getElementById('ambReal'), bn=document.getElementById('ambBanner');
@@ -1176,7 +1186,7 @@ function renderLotesEquipes(){
       +'<div>'+(ls.map(l=>'<span class="tag">'+l.de+' a '+l.ate+' <a href="#" style="color:#ff8a80;text-decoration:none" onclick="removerLoteEquipe(\''+k+'\',\''+l.key+'\');return false">✕</a></span>').join('')||'<span style="font-size:13px;color:#9db4d8">Nenhum lote entregue à equipe</span>')+'</div>'
       +'<div class="linha"><div><label>Lote da equipe: do nº</label><input id="eqde_'+k+'" inputmode="numeric"></div><div><label>até o nº</label><input id="eqate_'+k+'" inputmode="numeric"></div></div>'
       +'<button class="b-azul" onclick="entregarLoteEquipe(\''+k+'\','+esc(JSON.stringify(nome))+')">Entregar lote para a equipe</button>'
-      +(ls.length?'<div class="linha"><div><label>Devolução da equipe: nº da cartela</label><input id="eqdev_'+k+'" inputmode="numeric"></div></div><button class="b-ouro" onclick="devolverEquipe(\''+k+'\','+esc(JSON.stringify(nome))+')">Marcar devolvida</button>':'')
+      +(ls.length?blocoDevolucao('e',k,ls):'')
       +'</div>';
   }).join('') : '<div style="color:#9db4d8;font-size:13px">Nenhuma equipe ainda. No cartão do vendedor (abaixo), use "Colocar em equipe".</div>';
   Object.keys(guard).forEach(k=>{ const e=document.getElementById(k); if(e) e.value=guard[k]; });
@@ -1199,6 +1209,63 @@ function removerLote(id,key){
   if(temVenda){ alert('Há cartelas vendidas nesse lote. Não é possível remover.'); return; }
   if(!confirm('Remover o lote '+l.de+' a '+l.ate+'?')) return;
   db.ref(lotesPath(id)+'/'+key).remove().catch(erroDb);
+}
+/* ---------- DEVOLUÇÃO EM MASSA (vendedor 'v' ou equipe 'e') ----------
+   "Devolver TODAS as sobras": marca como devolvida toda cartela do lote sem venda registrada.
+   Por faixa: "3950-4000, 3977". Só mexe em cartela SEM registro (vendida/fiado/devolvida ficam como estão). */
+function sobrasDe(ls){ const o=[]; ls.forEach(l=>{ for(let n=l.de;n<=l.ate;n++) if(!cartelas[n]) o.push(n); }); return o; }
+function blocoDevolucao(tipo,id,ls){
+  const pre=tipo==='e'?'eqdevf_':'devf_', q=sobrasDe(ls).length, a='\''+tipo+'\',\''+id+'\'';
+  return '<div class="linha"><div><label>Devolução: nº ou faixas (ex.: 3950-4000, 3977)</label><input id="'+pre+id+'" placeholder="Ex.: 3950-4000"></div></div>'
+    +'<div class="linha"><button class="b-ouro" onclick="devolverMassa('+a+',false)">Marcar devolvidas</button>'
+    +'<button class="b-verm"'+(q?'':' disabled style="opacity:.5"')+' onclick="devolverMassa('+a+',true)">📥 Devolver TODAS as sobras ('+q+')</button></div>'
+    +'<div style="text-align:right"><a href="#" style="font-size:12px;color:#9db4d8" onclick="desfazerDevMassa('+a+');return false">↩️ desfazer devolução das faixas digitadas</a></div>';
+}
+function rotEquipe(k){ const n=String(nomeEquipeK(k)||k); return /^equipe\b/i.test(n)?n:'Equipe '+n; }   // evita 'Equipe Equipe WR'
+function nomeDestDev(tipo,id){ return tipo==='e'?rotEquipe(id):((vendedores[id]||{}).nome||'?'); }
+let devolvendo=false;
+async function devolverMassa(tipo,id,todas){
+  if(devolvendo) return;
+  const eq=tipo==='e', ls=eq?lotesEquipeDe(id):lotesDe(id), nome=nomeDestDev(tipo,id);
+  const campo=document.getElementById((eq?'eqdevf_':'devf_')+id);
+  let alvo=[]; const prob=[];
+  if(todas){
+    alvo=sobrasDe(ls);
+    if(!alvo.length){ alert('Não há sobras sem registro nos lotes de '+nome+'.'); return; }
+  } else {
+    const r=lerNumerosLista(campo?campo.value:'');
+    if(!r.nums.length){ alert('Digite o número ou as faixas devolvidas. Ex.: 3950-4000, 3977'+(r.ruins.length?'\n\nNão entendi: '+r.ruins.join(' '):'')); return; }
+    r.nums.forEach(n=>{ const c=cartelas[n];
+      if(!ls.some(l=>n>=l.de&&n<=l.ate)) prob.push(n+': não está nos lotes de '+nome);
+      else if(c) prob.push(n+': já consta como '+(c.status==='devolvida'?'devolvida':c.pagamento==='Fiado'?'fiado':'vendida')+(c.vendedorNome?' ('+c.vendedorNome+')':''));
+      else alvo.push(n); });
+    r.ruins.forEach(p=>prob.push('"'+p+'": não entendi'));
+    if(!alvo.length){ alert('Nenhuma cartela pode ser marcada como devolvida:\n\n'+prob.slice(0,25).join('\n')+(prob.length>25?'\n...':'')); return; }
+  }
+  const fx=faixasDe(alvo);
+  if(!confirm((todas?'DEVOLVER TODAS AS SOBRAS de ':'Marcar como DEVOLVIDAS para ')+nome+'?\n\n'+alvo.length+' cartela(s): '+(fx.length>600?fx.slice(0,600)+'...':fx)
+    +(prob.length?'\n\n⚠️ Ficam de fora ('+prob.length+'):\n'+prob.slice(0,15).join('\n')+(prob.length>15?'\n...':''):'')
+    +'\n\nCartelas com venda ou fiado registrado NÃO são alteradas.')) return;
+  const base=eq?{status:'devolvida',equipeKey:id,equipe:nomeEquipeK(id),vendedorNome:nome}:{vendedorId:id,vendedorNome:nome,status:'devolvida'};
+  const ts=Date.now(); let ok=0, pulou=0; devolvendo=true;
+  try{
+    for(let i=0;i<alvo.length;i+=40){
+      const rs=await Promise.all(alvo.slice(i,i+40).map(n=>db.ref(B()+'/cartelas/'+n).transaction(a=>a===null?Object.assign({},base,{ts:ts,devMassa:true}):undefined).then(r=>r.committed).catch(()=>false)));
+      rs.forEach(x=>{ if(x) ok++; else pulou++; });
+    }
+  } finally { devolvendo=false; }
+  if(campo && !todas) campo.value='';
+  alert('✅ '+ok+' cartela(s) marcadas como devolvidas para '+nome+'.'+(pulou?'\n\n⚠️ '+pulou+' não foram alteradas (venda registrada no mesmo momento ou falha de internet). Confira e tente de novo se precisar.':''));
+}
+async function desfazerDevMassa(tipo,id){
+  const eq=tipo==='e', ls=eq?lotesEquipeDe(id):lotesDe(id), nome=nomeDestDev(tipo,id);
+  const campo=document.getElementById((eq?'eqdevf_':'devf_')+id), r=lerNumerosLista(campo?campo.value:'');
+  if(!r.nums.length){ alert('Digite no campo "Devolução" as faixas que quer DESFAZER (ex.: 3950-4000) e toque de novo em "desfazer".'); return; }
+  const alvo=r.nums.filter(n=>{ const c=cartelas[n]; return c && c.status==='devolvida' && !c.comprador && ls.some(l=>n>=l.de&&n<=l.ate); });
+  if(!alvo.length){ alert('Nenhuma cartela devolvida de '+nome+' nessas faixas.'); return; }
+  if(!confirm('DESFAZER a devolução de '+alvo.length+' cartela(s) de '+nome+'?\n\n'+faixasDe(alvo)+'\n\nElas voltam a ficar com '+nome+' (sem registro).')) return;
+  const upd={}; alvo.forEach(n=>{ upd[B()+'/cartelas/'+n]=null; });
+  db.ref().update(upd).then(()=>{ if(campo) campo.value=''; alert('↩️ Devolução desfeita: '+alvo.length+' cartela(s).'); }).catch(erroDb);
 }
 function devolver(id){
   const n=numCartelaCampo('dev_'+id);
@@ -1245,6 +1312,7 @@ function escolherForma(cb){ const m=document.getElementById('modalForma'); m._cb
 function formaEscolhida(f){ const m=document.getElementById('modalForma'); m.style.display='none'; const cb=m._cb; m._cb=null; if(f && cb) cb(f); }
 
 function receberFiado(n){
+  if(fiadoCancelado()){ alert('⛔ O prazo dos fiados terminou ('+dataHora(corteDia())+').\n\nA cartela '+n+' está CANCELADA e não pode mais ser recebida. Se o vendedor recolheu a cartela, use "Desistiu/Recolhida".'); return; }
   escolherForma(f=>{
     const ref=db.ref(B()+'/cartelas/'+n);
     ref.once('value').then(s=>{
@@ -1269,12 +1337,14 @@ function alterarDataFiado(n){
   if(!confirm('Alterar a data prevista da cartela '+n+' de '+fmtData(c.dataPrevista)+' para '+fmtData(iso)+'?')) return;
   db.ref(B()+'/cartelas/'+n+'/dataPrevista').set(iso).catch(erroDb);
 }
+function semNulos(o){ const r={}; Object.keys(o).forEach(k=>{ if(o[k]!==null && o[k]!==undefined) r[k]=o[k]; }); return r; }
 function desistirFiado(n){
   const c=cartelas[n];
   if(!c||c.pagamento!=='Fiado'){ alert('Essa cartela não está como fiado.'); return; }
-  if(!confirm('Registrar a desistência da cartela '+n+' ('+c.comprador+')? Ela volta a ficar disponível com o vendedor.')) return;
+  const pos=fiadoCancelado();   // depois do prazo: a cartela recolhida vem para o gerente (devolvida), não volta para o lote
+  if(!confirm(pos?'A cartela '+n+' ('+c.comprador+') foi RECOLHIDA?\n\nEla fica como DEVOLVIDA (no seu monte de sobras) e sai da lista de canceladas para anunciar.':'Registrar a desistência da cartela '+n+' ('+c.comprador+')? Ela volta a ficar disponível com o vendedor.')) return;
   const chave=db.ref(B()+'/desistencias').push().key, upd={};
-  upd[B()+'/cartelas/'+n]=null;
+  upd[B()+'/cartelas/'+n]=pos?semNulos({vendedorId:c.vendedorId||null, vendedorNome:c.vendedorNome||'', equipeKey:c.equipeKey||null, equipe:c.equipe||null, status:'devolvida', recolhidaFiado:true, comprador:c.comprador||'', ts:Date.now()}):null;
   upd[B()+'/desistencias/'+chave]={n:Number(n), vendedorId:c.vendedorId, vendedorNome:c.vendedorNome, comprador:c.comprador, telefone:c.telefone, valor:c.valor, dataPrevista:c.dataPrevista||'', ts:c.ts, desistiuEm:Date.now()};
   db.ref().update(upd).catch(erroDb);
 }
@@ -1342,14 +1412,18 @@ function desenhar(){
   document.getElementById('rFiado').textContent=moeda(fiadoTotal);
   document.getElementById('rAtraso').textContent=atrasados;
   fiadoList.sort((x,y)=>(x.c.dataPrevista||'9').localeCompare(y.c.dataPrevista||'9'));
-  document.getElementById('resumoFiado').textContent=fiadoList.length+' cartela(s) reservada(s) • '+moeda(fiadoTotal)+' a receber • '+atrasados+' atrasada(s)';
+  const fcanc=fiadoCancelado();
+  document.getElementById('resumoFiado').innerHTML=(fcanc
+      ? '<div class="alerta"><b class="ruim">⛔ PRAZO ENCERRADO em '+esc(dataHora(corteDia()))+': os '+fiadoList.length+' fiado(s) abaixo estão CANCELADOS.</b> Se o vendedor recolheu a cartela, toque em "📥 Recolhida". As que não forem recolhidas aparecem na aba 🎯 Sorteio para anunciar.</div>'
+      : '<div style="margin-bottom:4px">⏰ Prazo final dos fiados: <b style="color:#ffd24a">'+esc(dataHora(corteDia()))+'</b> — depois disso, fiado não pago é CANCELADO automaticamente.</div>')
+    +esc(fiadoList.length+' cartela(s) reservada(s) • '+moeda(fiadoTotal)+(fcanc?' (cancelados)':' a receber')+' • '+atrasados+' atrasada(s)');
   document.getElementById('listaFiados').innerHTML=fiadoList.map(x=>{
     const c=x.c, atr=c.dataPrevista && c.dataPrevista<hojeS;
     let tel=String(c.telefone||'').replace(/\D/g,''); if(tel.length<=11) tel='55'+tel;
     return '<div class="item" style="flex-direction:column;align-items:stretch"><div><b>Cartela '+esc(x.n)+'</b> - '+esc(c.comprador)+' • '+moeda(c.valor)
       +'<small>'+esc(c.telefone)+' • vendedor '+esc(c.vendedorNome)+(c.comunidade?' • 📍 '+esc(c.comunidade):'')+' • Previsto: <span class="'+(atr?'atraso':'')+'">'+esc(fmtData(c.dataPrevista))+(atr?' (ATRASADO)':'')+'</span></small></div>'
-      +'<div><button class="b-ouro b-peq" onclick="receberFiado(\''+esc(x.n)+'\')">💰 Recebido</button>'
-      +'<button class="b-cinza b-peq" onclick="desistirFiado(\''+esc(x.n)+'\')">↩️ Desistência</button>'
+      +'<div>'+(fcanc?'<b class="ruim" style="font-size:12px;margin-right:6px">🚫 CANCELADA</b>':'<button class="b-ouro b-peq" onclick="receberFiado(\''+esc(x.n)+'\')">💰 Recebido</button>')
+      +'<button class="b-cinza b-peq" onclick="desistirFiado(\''+esc(x.n)+'\')">'+(fcanc?'📥 Recolhida':'↩️ Desistência')+'</button>'
       +'<button class="b-cinza b-peq" onclick="alterarDataFiado(\''+esc(x.n)+'\')">📅 Alterar data</button>'
       +'<a class="b-azul b-peq" style="display:inline-block;text-decoration:none;color:#fff;border-radius:8px;padding:6px 10px;font-size:12px" target="_blank" href="https://wa.me/'+tel+'">WhatsApp</a></div></div>';
   }).join('') || '<div style="color:#9db4d8">Nenhum fiado pendente.</div>';
@@ -1384,9 +1458,10 @@ function desenhar(){
             +' <span style="color:#9db4d8">• disponíveis na equipe <b style="color:#fff">'+disp+'</b> • vendidas por '+esc(v.nome)+' <b style="color:#fff">'+minhas+'</b>'+(meuFiado?' <span style="color:#ffb74d">(+'+meuFiado+' fiado)</span>':'')+'</span></div>'; })()
       +'<div class="linha"><div><label>Lote: do nº</label><input id="de_'+id+'" inputmode="numeric"></div><div><label>até o nº</label><input id="ate_'+id+'" inputmode="numeric"></div></div>'
       +'<button class="b-azul" onclick="entregarLote(\''+id+'\')">Entregar lote</button>'
-      +'<div class="linha"><div><label>Devolução: nº da cartela</label><input id="dev_'+id+'" inputmode="numeric"></div></div>'
-      +'<button class="b-ouro" onclick="devolver(\''+id+'\')">Marcar devolvida</button>'
-      +(s.devList.length?'<div style="margin-top:6px;font-size:12px;color:#9db4d8">Devolvidas: '+s.devList.sort((a,b)=>a-b).map(n=>'<span class="tag">'+esc(n)+' <a href="#" style="color:#ff8a80;text-decoration:none" onclick="desfazerDevolucao(\''+esc(n)+'\');return false">✕</a></span>').join('')+'</div>':'')
+      +(lotesDe(id).length?blocoDevolucao('v',id,lotesDe(id)):'')
+      +(s.devList.length?'<div style="margin-top:6px;font-size:12px;color:#9db4d8">Devolvidas ('+s.devList.length+'): '+(s.devList.length>30
+          ? esc(faixasDe(s.devList.map(Number)))+' <span style="color:#9db4d8">(para desfazer, digite a faixa acima e use "desfazer")</span>'
+          : s.devList.sort((a,b)=>a-b).map(n=>'<span class="tag">'+esc(n)+' <a href="#" style="color:#ff8a80;text-decoration:none" onclick="desfazerDevolucao(\''+esc(n)+'\');return false">✕</a></span>').join(''))+'</div>':'')
       +'</div>';
   }).join('') : '<div style="color:#9db4d8">Nenhum vendedor cadastrado.</div>';
   Object.keys(guard).forEach(k=>{ const e=document.getElementById(k); if(e) e.value=guard[k]; });
@@ -1724,12 +1799,21 @@ function limparSorteio(){ if(!confirm('Apagar TODOS os números sorteados?')) re
 function salvarMax(){ const m=parseInt(document.getElementById('sxMax').value,10); if(m>=10 && m<=200) db.ref(B()+'/sorteio').update({max:m}).catch(erroDb); }
 
 /* ---------- MODO DIA DO BINGÃO ---------- */
-let diaB={}, reposicao={};
+let diaB={}, reposicao={}, repQtd={};   // repQtd: B()/reposicaoQtd/{id} = {tipo,id,nome,mov:'entrega'|'volta',qtd,ts}
 function diaAtivo(){ return !!(diaB && diaB.ativo); }
-function corteDia(){ return Number(diaB && diaB.corte)||0; }
+// Prazo final dos fiados: o horário gravado em diaBingao/corte; sem ele, config.fiadoLimite ou FIADO_DEF (31/12 12:00 Manaus)
+function corteDia(){ return Number(diaB && diaB.corte)||localM(config.fiadoLimite||FIADO_DEF)||0; }
 function corteHora(){ const d=mz(corteDia()); return String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0'); }
-function fiadoCancelado(){ return diaAtivo() && corteDia()>0 && Date.now()>=corteDia(); }
-function corteSugerido(){ const d=mz(); return mzMs(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),16,0); }
+// O cancelamento é AUTOMÁTICO no prazo, com o modo dia ligado ou não
+function fiadoCancelado(){ return corteDia()>0 && Date.now()>=corteDia(); }
+function corteSugerido(){ return localM(config.fiadoLimite||FIADO_DEF); }
+function temRepQtd(){ return Object.keys(repQtd).some(k=>repQtd[k] && repQtd[k].mov==='entrega'); }
+// Cartelas canceladas: fiado não pago no prazo, ou fiado pago só depois do prazo
+function listaCanceladas(){
+  return Object.keys(cartelas).filter(n=>{ const c=cartelas[n]; if(!c||c.status==='devolvida'||c.teste) return false;
+    if(c.pagamento==='Fiado') return true;
+    return !!(c.eraFiado && c.pagoEm && corteDia()>0 && c.pagoEm>=corteDia()); }).map(Number).sort((a,b)=>a-b);
+}
 function paraLocal(ts){ const d=mz(ts), p=x=>String(x).padStart(2,'0'); return d.getUTCFullYear()+'-'+p(d.getUTCMonth()+1)+'-'+p(d.getUTCDate())+'T'+p(d.getUTCHours())+':'+p(d.getUTCMinutes()); }
 function alternarDia(){
   if(diaAtivo()){
@@ -1800,7 +1884,8 @@ function renderDia(){
   if(document.activeElement!==ci) ci.value=paraLocal(corteDia()||corteSugerido());
   card.style.borderColor=at?'#4cd37b':'#9db4d8';
   bt.textContent=at?'Desligar modo dia do Bingão':'Ligar modo dia do Bingão'; bt.className=at?'b-cinza':'b-ouro';
-  st.innerHTML=at?'<b class="bom">🟢 LIGADO</b> desde '+new Date(diaB.ligadoEm||Date.now()).toLocaleString('pt-BR',{timeZone:TZ})+' • '+(fiadoCancelado()?'<b class="ruim">fiados não pagos estão CANCELADOS</b> (desde '+corteHora()+')':'fiados serão cancelados às <b>'+corteHora()+'</b>'):'⚪ Desligado. A conferência só considera as vendas registradas no sistema.';
+  const fx=fiadoCancelado()?'<b class="ruim">fiados não pagos estão CANCELADOS</b> (prazo: '+esc(dataHora(corteDia()))+')':'fiados não pagos serão cancelados em <b>'+esc(dataHora(corteDia()))+'</b>';
+  st.innerHTML=(at?'<b class="bom">🟢 LIGADO</b> desde '+new Date(diaB.ligadoEm||Date.now()).toLocaleString('pt-BR',{timeZone:TZ}):'⚪ Desligado. A conferência só considera as vendas registradas no sistema.')+'<br>⏰ '+fx;
   // destinos da reposição
   const sel=document.getElementById('repDest'), ant=sel.value;
   const eqs={}; listaGrupos().forEach(g=>{ eqs[chaveEquipe(g)]=g; }); Object.keys(lotesEquipe).forEach(k=>{ eqs[k]=nomeEquipeK(k); });
@@ -1808,34 +1893,98 @@ function renderDia(){
     +'<optgroup label="Vendedores">'+Object.keys(vendedores).sort((a,b)=>String(vendedores[a].nome).localeCompare(vendedores[b].nome)).map(id=>'<option value="v:'+esc(id)+'">'+esc(vendedores[id].nome)+'</option>').join('')+'</optgroup>'
     +(Object.keys(eqs).length?'<optgroup label="Equipes">'+Object.keys(eqs).sort((a,b)=>eqs[a].localeCompare(eqs[b])).map(k=>'<option value="e:'+esc(k)+'">👥 '+esc(eqs[k])+'</option>').join('')+'</optgroup>':'');
   sel.value=ant;
-  // lista das reposições por destino
+  // reposição por QUANTIDADE, por destino
+  const R=resumoRepQtd(), rk=Object.keys(R).sort((a,b)=>R[a].nome.localeCompare(R[b].nome));
+  document.getElementById('repLista').innerHTML=rk.length?rk.map(k=>{ const d=R[k];
+    return '<div class="vend"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><b style="color:#ffd24a">'+esc(d.nome)+'</b>'
+      +'<span>Entregues <b>'+d.ent+'</b> • Voltaram <b>'+d.vol+'</b> • <b class="bom">Vendidas '+(d.ent-d.vol)+'</b></span></div>'
+      +'<div style="font-size:12px;margin-top:4px">'+d.movs.map(m=>'<span class="tag" style="background:'+(m.mov==='entrega'?'#1d3a66':'#5a3d00')+'">'+(m.mov==='entrega'?'📤 ':'📥 ')+m.qtd+' • '+new Date(m.ts).toLocaleTimeString('pt-BR',{timeZone:TZ,hour:'2-digit',minute:'2-digit'})
+        +' <a href="#" style="color:#ff8a80;text-decoration:none" onclick="removerMovRep(\''+m.key+'\');return false">✕</a></span>').join('')+'</div></div>'; }).join('')
+    :'<div style="font-size:13px;color:#9db4d8">Nenhuma reposição registrada.</div>';
+  // reposição por número (opcional)
   const porDest={}; Object.keys(reposicao).forEach(n=>{ const r=reposicao[n]; if(!r) return; const k=r.tipo+':'+r.id; (porDest[k]=porDest[k]||{nome:r.nome,ns:[]}).ns.push(Number(n)); });
   const ks=Object.keys(porDest).sort((a,b)=>porDest[a].nome.localeCompare(porDest[b].nome));
-  document.getElementById('repLista').innerHTML=ks.length?ks.map(k=>{ const d=porDest[k]; d.ns.sort((a,b)=>a-b);
-    return '<div class="vend"><b style="color:#ffd24a">'+esc(d.nome)+'</b> • '+d.ns.length+' cartela(s) (Reposição)<div>'+d.ns.map(n=>'<span class="tag">'+n+' <a href="#" style="color:#ff8a80;text-decoration:none" onclick="removerReposicao('+n+');return false">✕</a></span>').join('')+'</div></div>'; }).join('')
-    :'<div style="font-size:13px;color:#9db4d8">Nenhuma cartela de reposição entregue.</div>';
+  document.getElementById('repListaNum').innerHTML=ks.map(k=>{ const d=porDest[k]; d.ns.sort((a,b)=>a-b);
+    return '<div class="vend"><b style="color:#ffd24a">'+esc(d.nome)+'</b> • '+d.ns.length+' cartela(s) (Reposição por número)<div>'+d.ns.map(n=>'<span class="tag">'+n+' <a href="#" style="color:#ff8a80;text-decoration:none" onclick="removerReposicao('+n+');return false">✕</a></span>').join('')+'</div></div>'; }).join('');
+  renderCanceladas();
   renderPrestDia();
 }
-// Prestação de contas do dia: por vendedor/equipe, cartelas dos lotes sem registro (venda do dia) + reposição
+/* ---------- REPOSIÇÃO POR QUANTIDADE ---------- */
+function resumoRepQtd(){
+  const R={};
+  Object.keys(repQtd).forEach(key=>{ const m=repQtd[key]; if(!m||!(Number(m.qtd)>0)) return; const k=m.tipo+':'+m.id;
+    const o=R[k]=R[k]||{nome:m.nome,ent:0,vol:0,movs:[]}; if(m.mov==='entrega') o.ent+=Number(m.qtd); else o.vol+=Number(m.qtd);
+    o.movs.push({key:key,mov:m.mov,qtd:Number(m.qtd),ts:m.ts||0}); });
+  Object.keys(R).forEach(k=>R[k].movs.sort((a,b)=>a.ts-b.ts));
+  return R;
+}
+function movRepQtd(mov){
+  const sel=document.getElementById('repDest').value;
+  if(!sel){ alert('Escolha o vendedor ou a equipe.'); return; }
+  const tipo=sel.slice(0,1), id=sel.slice(2), nome=tipo==='v'?(vendedores[id]||{}).nome:rotEquipe(id);
+  if(!nome){ alert('Vendedor não encontrado.'); return; }
+  const q=parseInt(String(document.getElementById('repQtd').value).replace(/\D/g,''),10);
+  if(!(q>0) || q>3000){ alert('Informe a quantidade de cartelas (número inteiro).'); return; }
+  const d=resumoRepQtd()[tipo+':'+id]||{ent:0,vol:0};
+  if(mov==='volta' && d.vol+q>d.ent){ alert('Não pode voltar mais do que foi entregue.\n\n'+nome+': entregues '+d.ent+', já voltaram '+d.vol+'. Podem voltar no máximo '+(d.ent-d.vol)+'.'); return; }
+  if(!confirm(mov==='entrega'?'ENTREGAR '+q+' cartela(s) de reposição para '+nome+'?\n\nTotal entregue passa a ser '+(d.ent+q)+'.':'Registrar que VOLTARAM '+q+' cartela(s) de reposição de '+nome+'?\n\nVendidas passam a ser '+(d.ent-d.vol-q)+' de '+d.ent+' entregues.')) return;
+  db.ref(B()+'/reposicaoQtd').push({tipo:tipo,id:id,nome:nome,mov:mov,qtd:q,ts:Date.now()})
+    .then(()=>{ document.getElementById('repQtd').value=''; msg('msgRep',(mov==='entrega'?'📤 Entregues ':'📥 Voltaram ')+q+' cartela(s) — '+nome+'.'); }).catch(erroDb);
+}
+function removerMovRep(key){
+  const m=repQtd[key]; if(!m) return;
+  if(!confirm('Apagar este lançamento? ('+(m.mov==='entrega'?'entregues ':'voltaram ')+m.qtd+' — '+m.nome+')')) return;
+  db.ref(B()+'/reposicaoQtd/'+key).remove().catch(erroDb);
+}
+/* ---------- CARTELAS CANCELADAS (para anunciar) ---------- */
+function textoCanceladas(){
+  const ns=listaCanceladas();
+  return '🚫 CARTELAS CANCELADAS — NÃO VALEM NO '+(config.evento||'BINGÃO').toUpperCase()+' ('+ns.length+'):\n'+ns.map(fmtCartela).join(', ');
+}
+function copiarCanceladas(){
+  const t=textoCanceladas();
+  const ok=()=>msg('msgCanc','✅ Lista copiada. Cole no WhatsApp ou leia no microfone.');
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok).catch(()=>prompt('Copie a lista:',t));
+  else prompt('Copie a lista:',t);
+}
+function renderCanceladas(){
+  const el=document.getElementById('cancLista'); if(!el) return;
+  const ns=listaCanceladas(), pos=fiadoCancelado(), quando=esc(dataHora(corteDia()));
+  if(!ns.length){ el.innerHTML='<div style="font-size:13px;color:#9db4d8">'+(pos?'✅ Nenhuma cartela cancelada: todos os fiados foram pagos ou recolhidos.':'Nenhum fiado em aberto. Prazo final dos fiados: <b>'+quando+'</b>.')+'</div>'; return; }
+  const det=ns.map(n=>{ const c=cartelas[n]||{};
+    return '<div class="item"><div><b>'+fmtCartela(n)+'</b> • '+esc(c.comprador||'-')+'<small>'+esc(telFmt(c.telefone))+' • vendedor '+esc(c.vendedorNome||'-')+(c.comunidade?' • 📍 '+esc(c.comunidade):'')+(c.pagamento==='Fiado'?'':' • pago só depois do prazo')+'</small></div>'
+      +'<div>'+(c.pagamento==='Fiado'?'<button class="b-cinza b-peq" onclick="desistirFiado(\''+n+'\')">'+(pos?'📥 Recolhida':'↩️ Desistência')+'</button>':'')+'</div></div>'; }).join('');
+  el.innerHTML=(pos
+      ? '<div style="font-size:15px;margin-bottom:6px"><b class="ruim">'+ns.length+' cartela(s) CANCELADA(S)</b> — fiado não pago até '+quando+' e não recolhido. <b>Anuncie antes do Bingão.</b></div>'
+      : '<div style="font-size:14px;margin-bottom:6px" class="aviso">⏰ Ainda no prazo. Se não forem pagas ou recolhidas até <b>'+quando+'</b>, estas '+ns.length+' cartela(s) serão CANCELADAS automaticamente:</div>')
+    +'<div style="font-family:monospace;font-size:'+(pos?'26':'18')+'px;font-weight:bold;line-height:1.5;color:'+(pos?'#ff8a80':'#ffb74d')+';background:#0b1d3a;border-radius:8px;padding:8px 10px;word-break:break-word">'+ns.map(fmtCartela).join(' &nbsp; ')+'</div>'
+    +'<button class="b-verm" style="margin-top:8px" onclick="copiarCanceladas()">📋 Copiar lista para anunciar</button><div id="msgCanc" class="msg"></div>'
+    +'<details style="margin-top:6px"><summary style="font-size:12px;color:#9db4d8;cursor:pointer">Detalhes (só para você — não anuncie o nome do cliente)</summary>'+det+'</details>';
+}
+// Prestação de contas do dia: praça (lotes sem registro) + reposição (por quantidade e por número)
 function renderPrestDia(){
   const el=document.getElementById('diaPrest'); if(!el) return;
-  const linhas={}; const L=(k,nome)=>(linhas[k]=linhas[k]||{nome:nome,lote:0,rep:0,repNs:[],canc:0,cancNs:[]});
+  const linhas={}; const L=(k,nome)=>(linhas[k]=linhas[k]||{nome:nome,lote:0,rep:0,repNs:[],rq:0,rqE:0,rqV:0,canc:0,cancNs:[]});
   const semReg=ls=>{ let q=0; ls.forEach(l=>{ for(let n=l.de;n<=l.ate;n++) if(!cartelas[n]) q++; }); return q; };
   Object.keys(vendedores).forEach(id=>{ const q=semReg(lotesDe(id)); if(q) L('v:'+id,vendedores[id].nome).lote=q; });
-  Object.keys(lotesEquipe).forEach(k=>{ const q=semReg(lotesEquipeDe(k)); if(q) L('e:'+k,'Equipe '+nomeEquipeK(k)).lote=q; });
+  Object.keys(lotesEquipe).forEach(k=>{ const q=semReg(lotesEquipeDe(k)); if(q) L('e:'+k,rotEquipe(k)).lote=q; });
   Object.keys(reposicao).forEach(n=>{ const r=reposicao[n]; if(!r) return; const c=cartelas[n]; if(c && c.status!=='devolvida') return; const o=L(r.tipo+':'+r.id,r.nome); o.rep++; o.repNs.push(Number(n)); });
-  if(fiadoCancelado()) Object.keys(cartelas).forEach(n=>{ const c=cartelas[n]; if(!c||c.status==='devolvida'||c.pagamento!=='Fiado') return;
-    const o=c.vendedorId&&vendedores[c.vendedorId]?L('v:'+c.vendedorId,vendedores[c.vendedorId].nome):L('x:'+(c.vendedorNome||'?'),c.vendedorNome||'?'); o.canc++; o.cancNs.push(Number(n)); });
+  { const R=resumoRepQtd(); Object.keys(R).forEach(k=>{ const d=R[k], o=L(k,d.nome); o.rqE=d.ent; o.rqV=d.vol; o.rq=Math.max(0,d.ent-d.vol); }); }
+  if(fiadoCancelado()) listaCanceladas().forEach(n=>{ const c=cartelas[n];
+    const o=c.vendedorId&&vendedores[c.vendedorId]?L('v:'+c.vendedorId,vendedores[c.vendedorId].nome):L('x:'+(c.vendedorNome||'?'),c.vendedorNome||'?'); o.canc++; o.cancNs.push(n); });
   const ks=Object.keys(linhas).sort((a,b)=>linhas[a].nome.localeCompare(linhas[b].nome));
   if(!ks.length){ el.innerHTML='<div style="font-size:13px;color:#9db4d8">Nenhuma cartela com vendedores ou equipes para prestar contas no dia.</div>'; return; }
   const preco=Number(config.preco)||0, pct=pctCom(); let T={lote:0,rep:0,canc:0};
-  const corpo=ks.map(k=>{ const o=linhas[k], tot=o.lote+o.rep, v=tot*preco, com=v*pct/100; T.lote+=o.lote; T.rep+=o.rep; T.canc+=o.canc;
-    return '<tr><td style="text-align:left"><b>'+esc(o.nome)+'</b>'+(o.rep?'<div style="font-size:11px;color:#9db4d8">Reposição: '+faixasDe(o.repNs)+'</div>':'')+(o.canc?'<div style="font-size:11px;color:#ff8a80">Fiado cancelado: '+faixasDe(o.cancNs)+'</div>':'')+'</td>'
-      +'<td>'+o.lote+'</td><td>'+(o.rep?o.rep+' <small>(Reposição)</small>':'0')+'</td><td><b>'+tot+'</b></td><td>'+moeda(v)+'</td><td>'+moeda(com)+'</td><td><b>'+moeda(v-com)+'</b></td><td'+(o.canc?' class="ruim"':'')+'>'+o.canc+'</td></tr>'; }).join('');
+  const corpo=ks.map(k=>{ const o=linhas[k], rp=o.rep+o.rq, tot=o.lote+rp, v=tot*preco, com=v*pct/100; T.lote+=o.lote; T.rep+=rp; T.canc+=o.canc;
+    return '<tr><td style="text-align:left"><b>'+esc(o.nome)+'</b>'
+      +(o.rqE?'<div style="font-size:11px;color:#9db4d8">Reposição: entregues '+o.rqE+', voltaram '+o.rqV+'</div>':'')
+      +(o.rep?'<div style="font-size:11px;color:#9db4d8">Reposição por número: '+faixasDe(o.repNs)+'</div>':'')
+      +(o.canc?'<div style="font-size:11px;color:#ff8a80">Cancelada(s): '+faixasDe(o.cancNs)+'</div>':'')+'</td>'
+      +'<td>'+o.lote+'</td><td>'+rp+'</td><td><b>'+tot+'</b></td><td>'+moeda(v)+'</td><td>'+moeda(com)+'</td><td><b>'+moeda(v-com)+'</b></td><td'+(o.canc?' class="ruim"':'')+'>'+o.canc+'</td></tr>'; }).join('');
   const tt=T.lote+T.rep, tv=tt*preco;
-  el.innerHTML='<div class="rolar"><table><thead><tr><th style="text-align:left">Vendedor / equipe</th><th>Lote (venda do dia)</th><th>Reposição</th><th>Total do dia</th><th>Valor</th><th>Comissão '+pct+'%</th><th>A receber</th><th>Fiado cancelado</th></tr></thead><tbody>'+corpo
+  el.innerHTML='<div class="rolar"><table><thead><tr><th style="text-align:left">Vendedor / equipe</th><th>Praça (lote)</th><th>Reposição</th><th>Total do dia</th><th>Valor</th><th>Comissão '+pct+'%</th><th>A receber</th><th>Cancelada (fiado)</th></tr></thead><tbody>'+corpo
     +'<tr><td style="text-align:left"><b>TOTAL</b></td><td><b>'+T.lote+'</b></td><td><b>'+T.rep+'</b></td><td><b>'+tt+'</b></td><td><b>'+moeda(tv)+'</b></td><td><b>'+moeda(tv*pct/100)+'</b></td><td><b>'+moeda(tv-tv*pct/100)+'</b></td><td><b>'+T.canc+'</b></td></tr></tbody></table></div>'
-    +'<div style="font-size:12px;color:#9db4d8;margin-top:6px">"Lote (venda do dia)" = cartelas que estão nos lotes sem venda registrada e sem devolução. Na prestação de contas, marque como <b>devolvidas</b> as que voltarem (no cartão do vendedor ou da equipe) e tire com ✕ as reposições que voltarem — a tabela atualiza sozinha. Vendas registradas pelo app continuam na prestação de contas normal. Preço da cartela: '+moeda(preco)+'.</div>';
+    +'<div style="font-size:12px;color:#9db4d8;margin-top:6px">"Praça (lote)" = cartelas que estão nos lotes sem venda registrada e sem devolução: na prestação de contas, marque como <b>devolvidas</b> as que voltarem (no cartão do vendedor ou da equipe, por faixa). "Reposição" = entregues menos as que voltaram (quadro 📦). Faça a <b>devolução de TODAS as sobras da pré-venda</b> antes, senão elas contam aqui como praça. Vendas registradas pelo app continuam na prestação de contas normal. Preço da cartela: '+moeda(preco)+'.</div>';
 }
 /* ---------- 2ª VIA DA CARTELA ---------- */
 let segundaVia={}, v2={n:0,blob:null,manual:false};
@@ -1951,25 +2100,29 @@ function imprimir2Via(){
   w.document.write('<html><body style="margin:0"><img src="'+document.getElementById('v2Img').src+'" style="width:100%" onload="window.print()"></body></html>'); w.document.close();
 }
 
-setInterval(()=>{ try{ if(diaAtivo() && !document.querySelector('[data-aba="sorteio"]').classList.contains('abaoff')){ renderSorteio(); conferirCartela(); } }catch(e){} },30000);
+// a cada 30 s: atualiza a aba Sorteio e, quando o prazo dos fiados vence, redesenha tudo (cancelamento automático)
+let _canceladoAntes=null;
+setInterval(()=>{ try{ const fc=fiadoCancelado(); if(_canceladoAntes!==null && fc!==_canceladoAntes) desenhar(); _canceladoAntes=fc;
+  if(!document.querySelector('[data-aba="sorteio"]').classList.contains('abaoff')){ renderSorteio(); conferirCartela(); } }catch(e){} },30000);
 
 function situacaoCartela(n){
   const c=cartelas[n];
+  // vendas registradas: o prazo dos fiados vale sempre (com o modo dia ligado ou não)
+  if(c && c.status!=='devolvida'){
+    if(c.pagamento==='Fiado') return fiadoCancelado()?{t:'🚫 CANCELADA (fiado não pago até '+corteHora()+')',cor:'ruim',ok:false,cancelada:true}:{t:'FIADO - será CANCELADA em '+dataHora(corteDia())+' se não for paga',cor:'ruim',ok:true,fiado:true};
+    if(c.eraFiado && c.pagoEm && corteDia()>0 && c.pagoEm>=corteDia()) return {t:'🚫 CANCELADA (fiado pago só depois das '+corteHora()+')',cor:'ruim',ok:false,cancelada:true};
+    return {t:'VENDIDA e paga',cor:'bom',ok:true};
+  }
   if(diaAtivo()){
-    if(c && c.status!=='devolvida'){
-      if(c.pagamento==='Fiado') return fiadoCancelado()?{t:'CANCELADA (fiado não pago até '+corteHora()+')',cor:'ruim',ok:false,cancelada:true}:{t:'FIADO - será CANCELADA às '+corteHora()+' se não for paga',cor:'ruim',ok:true,fiado:true};
-      if(c.eraFiado && c.pagoEm && corteDia()>0 && c.pagoEm>=corteDia()) return {t:'CANCELADA (fiado pago só depois das '+corteHora()+')',cor:'ruim',ok:false,cancelada:true};
-      return {t:'VENDIDA e paga',cor:'bom',ok:true};
-    }
     const r=reposicao[n];
     if(r) return {t:'VENDA DO DIA (Reposição) - '+r.nome,cor:'bom',ok:true,dia:true};
     if(!c){ const d=donoLote(n); return d?{t:'VENDA DO DIA - '+d.nome,cor:'bom',ok:true,dia:true}:{t:'SOBRA NÃO ENTREGUE (não vale)',cor:'ruim',ok:false}; }
+    // devolvida: se houve reposição por quantidade, pode ter sido revendida (só a cartela física decide)
+    if(temRepQtd()) return {t:'⚠️ DEVOLVIDA NA PRÉ-VENDA — pode ter sido vendida como REPOSIÇÃO. Confira se NÃO está no monte de sobras',cor:'aviso',ok:true,dia:true,conferir:true};
     return {t:'DEVOLVIDA - sobra não entregue (não vale)',cor:'ruim',ok:false};
   }
   if(!c) return {t:'NÃO VENDIDA',cor:'ruim',ok:false};
-  if(c.status==='devolvida') return {t:'DEVOLVIDA (não vendida)',cor:'ruim',ok:false};
-  if(c.pagamento==='Fiado') return {t:'FIADO - reservada, NÃO PAGA',cor:'ruim',ok:true,fiado:true};
-  return {t:'VENDIDA e paga',cor:'bom',ok:true};
+  return {t:'DEVOLVIDA (não vendida)',cor:'ruim',ok:false};
 }
 function acertos(arr,set){ let a=0; arr.forEach(x=>{ if(set.has(x)) a++; }); return a; }
 
@@ -2004,6 +2157,7 @@ function descVenda(n){ const c=cartelas[n];
   if(!c||c.status==='devolvida'){
     if(diaAtivo()){ const r=reposicao[n]; if(r) return 'Reposição entregue a '+esc(r.nome)+' • venda do dia (sem nome do comprador)';
       if(!c){ const d=donoLote(n); if(d) return 'Lote com '+esc(d.nome)+' • venda do dia (sem nome do comprador)'; } }
+    if(c) return (c.recolhidaFiado?'Fiado recolhido de '+esc(c.comprador||'-')+' por ':'Devolvida por ')+esc(c.vendedorNome||'-')+(diaAtivo()&&temRepQtd()?' • pode ter sido revendida como reposição (sem número registrado)':'');
     return '-'; } return esc(c.comprador||'-')+' • '+esc(c.telefone||'')+' • vendedor '+esc(c.vendedorNome||'-')+(c.comunidade?' • 📍 '+esc(c.comunidade):''); }
 
 function conferirCartela(){
@@ -2018,10 +2172,11 @@ function conferirCartela(){
   let h='<div style="margin-top:6px"><b>Cartela '+fmtCartela(n)+'</b> • '+(f===0?'<b class="bom" style="font-size:22px">🏆 BATEU! Todos os '+arr.length+' números saíram</b>':'faltam <b style="color:#ffd24a;font-size:20px">'+f+'</b> número(s)')+'</div>'
     +'<div class="chips">'+arr.slice().sort((a,b)=>a-b).map(x=>'<div class="chip'+(set.has(x)?' sai':'')+'">'+x+'</div>').join('')+'</div>'
     +'<div class="item"><div><b>Situação</b><small>'+descVenda(n)+'</small></div><div class="'+sit.cor+'" style="text-align:right"><b>'+sit.t+'</b></div></div>';
-  if(f===0 && sit.cancelada) h+='<div class="alerta"><b class="ruim">⛔ Cartela CANCELADA: era fiado e não foi paga até '+corteHora()+'. Não vale prêmio.</b></div>';
+  if(sit.cancelada) h+='<div class="alerta" style="border-color:#ff8a80"><b class="ruim" style="font-size:18px">🚫 CARTELA CANCELADA — NÃO VALE PRÊMIO.</b><div style="font-size:13px">Era fiado e não foi paga até '+esc(dataHora(corteDia()))+'. Ela está na lista de canceladas para anunciar.</div></div>';
   else if(f===0 && !sit.ok) h+='<div class="alerta"><b class="ruim">⚠️ Cartela completa, mas NÃO consta como vendida. Não pague o prêmio antes de verificar.</b></div>';
   if(f===0 && sit.fiado) h+='<div class="alerta"><b class="ruim">⚠️ Cartela reservada como FIADO e ainda não paga. Verifique com o vendedor antes de pagar o prêmio.</b></div>';
-  if(f===0 && sit.ok && !sit.fiado) h+='<div class="alerta" style="border-color:#4cd37b"><b class="bom">'+(sit.dia?'✅ Cartela válida: '+esc(sit.t)+'. Confira a cartela física com a pessoa.':'✅ Cartela válida: vendida e paga.')+'</b></div>';
+  if(sit.conferir) h+='<div class="alerta" style="border-color:#ffb74d"><b class="aviso" style="font-size:16px">⚠️ CONFIRA NO MONTE DE SOBRAS</b><div style="font-size:13px">Esta cartela foi devolvida na pré-venda e pode ter sido vendida como <b>reposição</b> (registrada só por quantidade). <b>Se ela estiver no seu monte de sobras devolvidas, NÃO vale.</b> Se não estiver lá e a pessoa estiver com a cartela física, vale.</div></div>';
+  else if(f===0 && sit.ok && !sit.fiado) h+='<div class="alerta" style="border-color:#4cd37b"><b class="bom">'+(sit.dia?'✅ Cartela válida: '+esc(sit.t)+'. Confira a cartela física com a pessoa.':'✅ Cartela válida: vendida e paga.')+'</b></div>';
   { const sv=segundaVia[n]; if(sv) h+='<div class="alerta" style="border-color:#ffb74d"><b style="color:#ffb74d">📄 Esta cartela tem 2ª VIA emitida</b> em '+dataHora(sv.ultima)+(sv.vezes>1?' ('+sv.vezes+' vezes)':'')+' para '+esc(sv.comprador||'-')+'. Se aparecer a cartela ORIGINAL com outra pessoa, verifique antes de pagar.</div>'; }
   h+='<button class="b-cinza b-peq" style="margin-top:6px" onclick="abrir2Via('+n+')">🖨 Gerar 2ª via desta cartela</button>';
   out.innerHTML=h;
