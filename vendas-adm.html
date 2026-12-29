@@ -444,6 +444,13 @@ td:first-child,th:first-child{text-align:left}
     <div id="msgPc" class="msg"></div>
   </div>
 
+  <div class="card" data-aba="prestacao" id="cardPcInd" style="border:2px solid #2a6bd6">
+    <h2>🔎 Prestação de contas individual</h2>
+    <label>Vendedor</label>
+    <select id="pcIndVend" onchange="renderPcInd()"><option value="">Selecione...</option></select>
+    <div id="pcInd" style="margin-top:8px"></div>
+  </div>
+
   <div class="card" data-aba="prestacao">
     <h2>Situação por vendedor</h2>
     <div class="rolar"><table>
@@ -2252,15 +2259,17 @@ function renderPrestacao(){
   // seletor (preserva escolha)
   const sel=document.getElementById('pcVend'), atual=sel.value;
   const chave=ids.map(i=>i+':'+r[i].nome).join('|');
-  if(sel.getAttribute('data-k')!==chave){ sel.setAttribute('data-k',chave); sel.innerHTML='<option value="">Selecione...</option>'+ids.filter(i=>vendedores[i]).map(i=>'<option value="'+esc(i)+'">'+esc(r[i].nome)+'</option>').join(''); sel.value=atual; }
+  if(sel.getAttribute('data-k')!==chave){ sel.setAttribute('data-k',chave); sel.innerHTML='<option value="">Selecione...</option>'+ids.filter(i=>vendedores[i]).map(i=>'<option value="'+esc(i)+'">'+esc(r[i].nome)+'</option>').join(''); sel.value=atual;
+    const si=document.getElementById('pcIndVend'); if(si){ const a2=si.value; si.innerHTML=sel.innerHTML; si.value=a2; } }
   const T={q:0,b:0,com:0,liq:0,pq:0,pv:0,fq:0,fv:0};
   document.getElementById('tabPc').innerHTML=ids.map(id=>{ const o=r[id]; Object.keys(T).forEach(k=>{ T[k]+=o[k]; });
-    return '<tr><td>'+esc(o.nome)+'</td><td>'+o.q+'</td><td>'+moeda(o.b)+'</td><td>'+moeda(o.com)+'</td><td><b>'+moeda(o.liq)+'</b></td><td>'+o.pq+'</td><td>'+moeda(o.pv)+'</td><td class="'+(o.fq>0?'ruim':'bom')+'">'+o.fq+'</td><td class="'+(o.fv>0.009?'ruim':'bom')+'"><b>'+moeda(o.fv)+'</b></td></tr>'; }).join('')
+    return '<tr><td>'+(vendedores[id]?'<a href="#" style="color:#ffd24a" onclick="verPcInd(\''+esc(id)+'\');return false">'+esc(o.nome)+'</a>':esc(o.nome))+'</td><td>'+o.q+'</td><td>'+moeda(o.b)+'</td><td>'+moeda(o.com)+'</td><td><b>'+moeda(o.liq)+'</b></td><td>'+o.pq+'</td><td>'+moeda(o.pv)+'</td><td class="'+(o.fq>0?'ruim':'bom')+'">'+o.fq+'</td><td class="'+(o.fv>0.009?'ruim':'bom')+'"><b>'+moeda(o.fv)+'</b></td></tr>'; }).join('')
     +(ids.length?'<tr style="font-weight:bold;background:#0b1d3a"><td>TOTAL</td><td>'+T.q+'</td><td>'+moeda(T.b)+'</td><td>'+moeda(T.com)+'</td><td>'+moeda(T.liq)+'</td><td>'+T.pq+'</td><td>'+moeda(T.pv)+'</td><td>'+T.fq+'</td><td>'+moeda(T.fv)+'</td></tr>':'<tr><td colspan="9" style="color:#9db4d8">Nenhum vendedor.</td></tr>');
   const ks=Object.keys(prestacoes).filter(k=>prestacoes[k]).sort((a,b)=>(prestacoes[b].ts||0)-(prestacoes[a].ts||0));
   document.getElementById('listaPc').innerHTML=ks.map(k=>{ const a=prestacoes[k];
     return '<div class="item"><div><b>'+esc(a.vendedorNome)+'</b> • '+(Number(a.qtd)||0)+' cartela(s)<small>'+fmtDH(a.ts)+(a.obs?' • '+esc(a.obs):'')+'</small></div><div style="text-align:right">'+moeda(a.valor)+'<br><a href="#" style="color:#ffd24a;font-size:12px" onclick="abrirComprovante(\''+esc(k)+'\');return false">🧾 comprovante</a> • <a href="#" style="color:#ff8a80;font-size:12px" onclick="excluirPrestacao(\''+esc(k)+'\');return false">excluir</a></div></div>'; }).join('')||'<div style="color:#9db4d8">Nenhuma prestação registrada.</div>';
   sugerirPrestacao(true);
+  try{ renderPcInd(); }catch(e){ console.error(e); }
 }
 function sugerirPrestacao(soTexto){
   const id=document.getElementById('pcVend').value, el=document.getElementById('pcSug');
@@ -2285,6 +2294,78 @@ function registrarPrestacao(){
   novo.set(Object.assign({vendedorId:id,vendedorNome:nome,qtd:q,valor:v,obs:document.getElementById('pcObs').value.trim().slice(0,120),ts:agora}, eqR?{equipeResumo:eqR}:{}))
     .then(()=>{ ['pcQ','pcV','pcObs'].forEach(i=>document.getElementById(i).value=''); msg('msgPc','✅ Prestação registrada.');
       if(confirm('Prestação registrada!\n\nAbrir o comprovante para enviar ao vendedor?')) setTimeout(()=>abrirComprovante(novo.key),300); }).catch(erroDb);
+}
+
+/* ---------- PRESTAÇÃO DE CONTAS INDIVIDUAL (consulta por vendedor) ---------- */
+function verPcInd(id){ const s=document.getElementById('pcIndVend'); if(!s) return; s.value=id; renderPcInd(); try{ document.getElementById('cardPcInd').scrollIntoView({behavior:'smooth',block:'start'}); }catch(e){} }
+function dadosPcInd(id){
+  const o=calcPrestacao()[id]; if(!o) return null;
+  const pagas=[], fiados=[], devs=[];
+  Object.keys(cartelas).forEach(n=>{ const c=cartelas[n]; if(!c||c.vendedorId!==id||c.teste) return;
+    if(c.status==='devolvida') devs.push(Number(n)); else if(c.pagamento==='Fiado') fiados.push({n:Number(n),c:c}); else pagas.push({n:Number(n),c:c}); });
+  const qdo=x=>(x.c.eraFiado&&x.c.pagoEm)?x.c.pagoEm:(x.c.ts||0);
+  pagas.sort((a,b)=>qdo(a)-qdo(b)||a.n-b.n); fiados.sort((a,b)=>a.n-b.n); devs.sort((a,b)=>a-b);
+  const prest=Object.keys(prestacoes).filter(k=>prestacoes[k]&&prestacoes[k].vendedorId===id).map(k=>Object.assign({k:k},prestacoes[k])).sort((a,b)=>(a.ts||0)-(b.ts||0));
+  let fiadoV=0; fiados.forEach(x=>{ fiadoV+=Number(x.c.valor)||0; });
+  let lote=null; try{ lote=resumoDoVendedor(id, Date.now()); }catch(e){}
+  return {o:o, pagas:pagas, fiados:fiados, fiadoV:fiadoV, devs:devs, prest:prest, lote:lote, grupo:grupoDe(id), qdo:qdo};
+}
+function renderPcInd(){
+  const el=document.getElementById('pcInd'), sel=document.getElementById('pcIndVend'); if(!el||!sel) return;
+  const id=sel.value;
+  if(!id){ el.innerHTML='<div style="font-size:13px;color:#9db4d8">Escolha um vendedor para ver a prestação de contas dele. Dica: na tabela "Situação por vendedor", toque no nome.</div>'; return; }
+  const d=dadosPcInd(id); if(!d){ el.innerHTML='<div style="color:#9db4d8">Vendedor sem dados.</div>'; return; }
+  const o=d.o, pct=pctCom(), canc=fiadoCancelado();
+  const k=(v,t,cor,borda)=>'<div class="kpi"'+(borda?' style="border:1px solid '+borda+'"':'')+'><b'+(cor?' style="color:'+cor+'"':'')+'>'+v+'</b><span>'+t+'</span></div>';
+  let h='<div style="font-size:15px;margin-bottom:6px"><b style="color:#ffd24a">'+esc(o.nome)+'</b>'+(d.grupo?' • 👥 '+esc(d.grupo):'')+' <span style="font-size:12px;color:#9db4d8">• situação em '+esc(dataHora(Date.now()))+'</span></div>'
+    +'<div class="grade">'
+    +k(o.q,'Cartelas pagas')
+    +k(moeda(o.b),'Valor bruto')
+    +k(moeda(o.com),'Comissão ('+String(pct).replace('.',',')+'%)')
+    +k(moeda(o.liq),'Líquido a prestar')
+    +k(o.pq+' • '+moeda(o.pv),'Já prestou (cart. • R$)','#4cd37b')
+    +k(o.fq+' • '+moeda(o.fv),'FALTA prestar (cart. • R$)',(o.fv>0.009||o.fq>0)?'#ff8a80':'#4cd37b',(o.fv>0.009||o.fq>0)?'#ff8a80':'#4cd37b')
+    +k(d.fiados.length+' • '+moeda(d.fiadoV),canc?'Fiado CANCELADO (cart. • R$)':'Fiado em aberto (cart. • R$)','#ffb74d','#ff9f1c')
+    +k(d.devs.length,'Devolvidas')
+    +'</div>';
+  if(d.lote){ const L=d.lote;
+    h+='<div style="font-size:13px;margin-top:8px;background:#0b1d3a;border-radius:8px;padding:8px">'+(L.tipo==='equipe'?'👥 Lote da equipe <b>'+esc(L.nome)+'</b>':'📦 Lote individual')
+      +': entregues <b>'+L.ent+'</b> • prestadas <b>'+L.prest+'</b> • devolvidas <b>'+L.dev+'</b> • a prestar <b>'+L.aPrestar+'</b> • fiado <b>'+L.fiado+'</b> • sem venda <b>'+L.semVenda+'</b>'
+      +(L.tipo==='equipe'?'<div style="font-size:11px;color:#9db4d8;margin-top:2px">Os números do lote são da equipe toda; os quadros acima são só de '+esc(o.nome)+'.</div>':'')+'</div>'; }
+  h+='<div class="linha" style="margin-top:8px"><button class="b-ouro" onclick="prestarPcInd(\''+esc(id)+'\')">🏦 Registrar prestação deste vendedor</button><button class="b-azul" onclick="copiarPcInd(\''+esc(id)+'\')">📋 Copiar extrato (WhatsApp)</button></div><div id="msgPcInd" class="msg"></div>';
+  // histórico de prestações
+  h+='<h3 style="margin:10px 0 4px;font-size:15px;color:#ffd24a">Prestações feitas ('+d.prest.length+')</h3>'
+    +(d.prest.length?d.prest.map(a=>'<div class="item"><div><b>'+(Number(a.qtd)||0)+' cartela(s)</b> • '+moeda(a.valor)+'<small>'+esc(fmtDH(a.ts))+(a.obs?' • '+esc(a.obs):'')+'</small></div><div><a href="#" style="color:#ffd24a;font-size:12px" onclick="abrirComprovante(\''+esc(a.k)+'\');return false">🧾 comprovante</a></div></div>').join('')
+      :'<div style="font-size:13px;color:#9db4d8">Nenhuma prestação registrada ainda.</div>');
+  // cartelas
+  h+='<details style="margin-top:8px"><summary style="cursor:pointer;color:#ffd24a">✅ Cartelas pagas ('+d.pagas.length+')</summary>'
+    +(d.pagas.length?'<div class="rolar"><table><thead><tr><th>Cartela</th><th style="text-align:left">Cliente</th><th>Pagamento</th><th>Data</th><th>Valor</th></tr></thead><tbody>'
+      +d.pagas.map(x=>'<tr><td>'+x.n+'</td><td style="text-align:left">'+esc(x.c.comprador||'-')+'</td><td>'+esc((x.c.eraFiado?'fiado pago - ':'')+(x.c.pagamento||'-'))+'</td><td>'+esc(fmtDH(d.qdo(x)))+'</td><td>'+moeda(x.c.valor)+'</td></tr>').join('')+'</tbody></table></div>':'<div style="font-size:13px;color:#9db4d8">Nenhuma.</div>')+'</details>';
+  h+='<details style="margin-top:6px"><summary style="cursor:pointer;color:#ffb74d">🤝 Fiados '+(canc?'CANCELADOS':'em aberto')+' ('+d.fiados.length+')</summary>'
+    +(d.fiados.length?d.fiados.map(x=>'<div class="item"><div><b>Cartela '+x.n+'</b> • '+esc(x.c.comprador||'-')+'<small>'+esc(telFmt(x.c.telefone))+' • previsto '+esc(fmtData(x.c.dataPrevista))+'</small></div><div>'+moeda(x.c.valor)+'</div></div>').join(''):'<div style="font-size:13px;color:#9db4d8">Nenhum.</div>')+'</details>';
+  h+='<details style="margin-top:6px"><summary style="cursor:pointer;color:#9db4d8">↩️ Devolvidas ('+d.devs.length+')</summary><div style="font-size:13px;margin-top:4px">'+(d.devs.length?esc(faixasDe(d.devs)):'Nenhuma.')+'</div></details>';
+  el.innerHTML=h;
+}
+function prestarPcInd(id){
+  const s=document.getElementById('pcVend'); if(!s) return; s.value=id; sugerirPrestacao();
+  try{ s.scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){}
+}
+function textoPcInd(id){
+  const d=dadosPcInd(id); if(!d) return '';
+  const o=d.o, pct=String(pctCom()).replace('.',','), canc=fiadoCancelado();
+  const l=['🏦 PRESTAÇÃO DE CONTAS — '+(config.evento||'Bingão da Virada'),'Vendedor: '+o.nome+(d.grupo?' (equipe '+d.grupo+')':''),'Situação em '+dataHora(Date.now()),'',
+    'Cartelas pagas: '+o.q+' — '+moeda(o.b),'Comissão ('+pct+'%): '+moeda(o.com),'Líquido a prestar: '+moeda(o.liq),
+    'Já prestou: '+o.pq+' cartela(s) — '+moeda(o.pv),'FALTA PRESTAR: '+o.fq+' cartela(s) — '+moeda(o.fv)];
+  if(d.fiados.length) l.push((canc?'Fiado CANCELADO: ':'Fiado em aberto: ')+d.fiados.length+' cartela(s) — '+moeda(d.fiadoV)+' ('+faixasDe(d.fiados.map(x=>x.n))+')');
+  if(d.devs.length) l.push('Devolvidas: '+d.devs.length);
+  if(d.prest.length){ l.push('','Prestações:'); d.prest.forEach(a=>l.push('• '+fmtDH(a.ts)+' — '+(Number(a.qtd)||0)+' cartela(s) — '+moeda(a.valor))); }
+  return l.join('\n');
+}
+function copiarPcInd(id){
+  const t=textoPcInd(id); if(!t) return;
+  const ok=()=>msg('msgPcInd','✅ Extrato copiado. Cole no WhatsApp do vendedor.');
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok).catch(()=>prompt('Copie o extrato:',t));
+  else prompt('Copie o extrato:',t);
 }
 
 /* ---------- COMPROVANTE DE PRESTAÇÃO DE CONTAS (imagem para enviar ao vendedor) ---------- */
