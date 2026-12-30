@@ -670,6 +670,27 @@ const db = firebase.database();
 
 let conflitos = {}, desistencias = {}, despesas = {}, checklist = {};
 function pctCom(){ return (config.comissaoPct!=null && config.comissaoPct!=='' && !isNaN(Number(config.comissaoPct))) ? Number(config.comissaoPct) : 20; }
+/* ---------- COMISSÃO ESPECIAL POR VENDEDOR ----------
+   config.comissaoEspecial[vendedorId] = {pct:25, aPartirDe:278}: as primeiras 278 cartelas PAGAS do vendedor
+   (na ordem do pagamento) ficam no % normal; da 279ª em diante, no % especial. Os outros vendedores não mudam. */
+function regraCom(id){ const e=config&&config.comissaoEspecial, r=e&&id&&e[id]; return (r&&Number(r.pct)>0)?{pct:Number(r.pct),apos:Math.max(0,Number(r.aPartirDe)||0)}:null; }
+function quandoPaga(c){ return (c.eraFiado&&c.pagoEm)?c.pagoEm:(c.ts||0); }
+function ehPagaDe(c,id){ return c&&c.vendedorId===id&&c.status!=='devolvida'&&c.pagamento!=='Fiado'&&!c.teste; }
+let _txRef=null, _txCfg='', _tx={};
+function mapaTaxas(){ const k=JSON.stringify((config&&config.comissaoEspecial)||{})+'|'+pctCom(); if(_txRef===cartelas&&_txCfg===k) return _tx;
+  const m={}, esp=(config&&config.comissaoEspecial)||{};
+  Object.keys(esp).forEach(id=>{ const r=regraCom(id); if(!r) return;
+    Object.keys(cartelas).filter(n=>ehPagaDe(cartelas[n],id)).sort((a,b)=>quandoPaga(cartelas[a])-quandoPaga(cartelas[b])||a-b)
+      .forEach((n,i)=>{ m[n]=i<r.apos?pctCom():r.pct; }); });
+  _tx=m; _txRef=cartelas; _txCfg=k; return m; }
+function taxaCartela(n){ const t=mapaTaxas()[n]; return t!=null?t:pctCom(); }
+function comCartela(n,c){ return (Number(c.valor)||0)*taxaCartela(n)/100; }
+function pctProxima(id){ const r=regraCom(id); if(!r) return pctCom(); const q=Object.keys(cartelas).filter(n=>ehPagaDe(cartelas[n],id)).length; return q>=r.apos?r.pct:pctCom(); }
+function fPct(x){ return String(x).replace('.',',')+'%'; }
+function pctTxt(id){ const r=regraCom(id); return r?fPct(pctCom())+' nas '+r.apos+' primeiras, '+fPct(r.pct)+' depois':fPct(pctCom()); }
+function pctCurto(id){ const r=regraCom(id); return r?fPct(pctCom())+' / '+fPct(r.pct):fPct(pctCom()); }
+// diferença das comissões especiais em relação ao % normal (para o resultado do evento)
+function extraComEspecial(){ const m=mapaTaxas(); let x=0; Object.keys(m).forEach(n=>{ const c=cartelas[n]; if(c) x+=(Number(c.valor)||0)*(m[n]-pctCom())/100; }); return x; }
 const DS_DEF='2026-12-26T14:00', PRE_DEF='2026-12-31T13:00', FIADO_DEF='2026-12-31T12:00';   // FIADO_DEF: prazo final dos fiados (Manaus)
 let vendedores = {}, cartelas = {}, cadastros = {}, config = {evento:'',preco:0}, prestacoes = {};
 let vendedoresAll = {}, lotesTreino = {}, refsAmb = [];
@@ -1366,7 +1387,7 @@ function desenhar(){
   const st={}; // por vendedor
   Object.keys(vendedores).forEach(id=>{
     let ent=0; lotesDe(id).forEach(l=>{ent+=l.ate-l.de+1;});
-    st[id]={ent:ent,vend:0,res:0,dev:0,hoje:0,sem:0,mes:0,valor:0,fiado:0,devList:[]};
+    st[id]={ent:ent,vend:0,res:0,dev:0,hoje:0,sem:0,mes:0,valor:0,fiado:0,com:0,comF:0,devList:[]};
   });
   let tHoje=0,tSem=0,tMes=0,tTotal=0,vTotal=0,vHoje=0,tPagas=0,tRes=0;
   const pg={}; let fiadoTotal=0, atrasados=0; const fiadoList=[]; const hojeS=hojeStr();
@@ -1382,13 +1403,13 @@ function desenhar(){
     vendas.push({n:n,c:c});
     // venda paga conta pela data do pagamento; fiado fica separado (venda futura)
     const t=(c.eraFiado && c.pagoEm) ? c.pagoEm : (c.ts||0);
-    if(ehF){ tRes++; if(s){ s.res++; s.fiado+=Number(c.valor)||0; } }
+    if(ehF){ tRes++; if(s){ s.res++; s.fiado+=Number(c.valor)||0; s.comF+=(Number(c.valor)||0)*pctProxima(c.vendedorId)/100; } }
     else{
       tPagas++;
       if(t>=iDia) tHoje++;
       if(t>=iSem) tSem++;
       if(t>=iMes) tMes++;
-      if(s){ s.vend++; if(t>=iDia)s.hoje++; if(t>=iSem)s.sem++; if(t>=iMes){ s.mes++; s.valor+=Number(c.valor)||0; } }
+      if(s){ s.vend++; if(t>=iDia)s.hoje++; if(t>=iSem)s.sem++; if(t>=iMes){ s.mes++; s.valor+=Number(c.valor)||0; s.com+=comCartela(n,c); } }
     }
   });
   document.getElementById('tabPag').innerHTML=Object.keys(pg).sort().map(f=>'<tr><td>'+esc(f)+'</td><td>'+pg[f].q+'</td><td>'+moeda(pg[f].v)+'</td><td>'+moeda(pg[f].h)+'</td></tr>').join('')||'<tr><td colspan="4" style="color:#9db4d8">Nenhuma venda ainda.</td></tr>';
@@ -1407,7 +1428,7 @@ function desenhar(){
   document.getElementById('rMes').textContent=tMes;
   document.getElementById('rTotal').textContent=tPagas;
   document.getElementById('rReserv').textContent=tRes;
-  document.getElementById('rComFut').textContent=moeda(fiadoTotal*pctCom()/100);
+  document.getElementById('rComFut').textContent=moeda(fiadoList.reduce((a,x)=>a+(Number(x.c.valor)||0)*pctProxima(x.c.vendedorId)/100,0));
   window._tPagas=tPagas;
   document.getElementById('rValor').textContent=moeda(vTotal);
   document.getElementById('rValorHoje').textContent=moeda(vHoje);
@@ -1475,7 +1496,7 @@ function desenhar(){
   try{ renderLotesEquipes(); }catch(e){ console.error(e); }
 
   const rank=ids.slice().sort((a,b)=>st[b].mes-st[a].mes||st[b].vend-st[a].vend);
-  const linhaDes=(nome,s,estilo)=>'<tr'+(estilo||'')+'><td>'+nome+'</td><td>'+s.ent+'</td><td><b>'+s.vend+'</b></td><td style="color:#ffb74d">'+s.res+'</td><td>'+s.dev+'</td><td>'+s.comigo+'</td><td>'+s.hoje+'</td><td>'+s.sem+'</td><td>'+s.mes+'</td><td>'+moeda(s.valor)+'</td><td style="color:#ffb74d">'+moeda(s.fiado)+'</td><td>'+moeda(s.valor*pctCom()/100)+'</td><td style="color:#ffb74d">'+moeda(s.fiado*pctCom()/100)+'</td></tr>';
+  const linhaDes=(nome,s,estilo)=>'<tr'+(estilo||'')+'><td>'+nome+'</td><td>'+s.ent+'</td><td><b>'+s.vend+'</b></td><td style="color:#ffb74d">'+s.res+'</td><td>'+s.dev+'</td><td>'+s.comigo+'</td><td>'+s.hoje+'</td><td>'+s.sem+'</td><td>'+s.mes+'</td><td>'+moeda(s.valor)+'</td><td style="color:#ffb74d">'+moeda(s.fiado)+'</td><td>'+moeda(s.com!=null?s.com:s.valor*pctCom()/100)+'</td><td style="color:#ffb74d">'+moeda(s.comF!=null?s.comF:s.fiado*pctCom()/100)+'</td></tr>';
   // 1) individuais (sem equipe)
   const indiv=rank.filter(id=>!grupoDe(id));
   document.getElementById('tabela').innerHTML = indiv.map(id=>linhaDes(esc(vendedores[id].nome),st[id])).join('')
@@ -1485,8 +1506,8 @@ function desenhar(){
     rank.filter(id=>grupoDe(id)).forEach(id=>{ const k=chaveEquipe(grupoDe(id)); (eqs[k]=eqs[k]||{nome:grupoDe(id),membros:[]}).membros.push(id); });
     Object.keys(lotesEquipe).forEach(k=>{ if(!eqs[k]){ const l=lotesEquipeDe(k)[0]; if(l) eqs[k]={nome:(lotesEquipe[k][l.key]||{}).equipe||k,membros:[]}; } });
     const tot={};
-    Object.keys(eqs).forEach(k=>{ const t={ent:0,vend:0,res:0,dev:0,comigo:0,hoje:0,sem:0,mes:0,valor:0,fiado:0};
-      eqs[k].membros.forEach(id=>{ const s=st[id]; ['ent','vend','res','dev','comigo','hoje','sem','mes','valor','fiado'].forEach(c=>{ t[c]+=s[c]||0; }); });
+    Object.keys(eqs).forEach(k=>{ const t={ent:0,vend:0,res:0,dev:0,comigo:0,hoje:0,sem:0,mes:0,valor:0,fiado:0,com:0,comF:0};
+      eqs[k].membros.forEach(id=>{ const s=st[id]; ['ent','vend','res','dev','comigo','hoje','sem','mes','valor','fiado','com','comF'].forEach(c=>{ t[c]+=s[c]||0; }); });
       const ls=lotesEquipeDe(k), te=totalFaixas(ls);
       t.ent+=te; t.comigo+=Math.max(0,te-usadasNasFaixas(ls));
       Object.keys(cartelas).forEach(n=>{ const c=cartelas[n]; if(c && c.status==='devolvida' && c.equipeKey===k && !st[c.vendedorId]) t.dev++; });   // devolvidas do lote da equipe
@@ -1560,8 +1581,8 @@ function renderConsultaVendas(){
   const f=cvFiltro; if(!f) return;
   const lst=filtrarVendas(f);
   const pct=pctCom();
-  let pago=0, nf=0, vf=0; const porV={};
-  lst.forEach(x=>{ const c=x.c, v=Number(c.valor)||0; if(c.pagamento==='Fiado'){ nf++; vf+=v; } else pago+=v;
+  let pago=0, nf=0, vf=0, comP=0, comF=0; const porV={};
+  lst.forEach(x=>{ const c=x.c, v=Number(c.valor)||0; if(c.pagamento==='Fiado'){ nf++; vf+=v; comF+=v*pctProxima(c.vendedorId)/100; } else { pago+=v; comP+=comCartela(x.n,c); }
     const k=c.vendedorId||'-'; const o=porV[k]||(porV[k]={nome:c.vendedorNome||'-',q:0,p:0,f:0}); o.q++; if(c.pagamento==='Fiado') o.f++; else o.p+=v; });
   const partes=[];
   if(f.vend) partes.push('👤 '+((vendedores[f.vend]||{}).nome||'vendedor'));
@@ -1576,7 +1597,7 @@ function renderConsultaVendas(){
     +'<div class="kpi"><b>'+(lst.length-nf)+'</b><span>Vendas pagas</span></div>'
     +'<div class="kpi"><b>'+moeda(pago)+'</b><span>Recebido</span></div>'
     +'<div class="kpi"><b style="color:#ffb74d">'+nf+'</b><span>🔮 Reservadas (fiado) • '+moeda(vf)+'</span></div>'
-    +'<div class="kpi"><b style="color:#4cd37b">'+moeda(pago*pct/100)+'</b><span>Comissão'+(vf?' • futura '+moeda(vf*pct/100):'')+'</span></div></div>'
+    +'<div class="kpi"><b style="color:#4cd37b">'+moeda(comP)+'</b><span>Comissão'+(vf?' • futura '+moeda(comF):'')+'</span></div></div>'
     +(!f.vend && vs.length>1?'<details style="margin-top:10px"><summary style="cursor:pointer;color:#ffd24a">Ver por vendedor ('+vs.length+')</summary><div class="rolar" style="margin-top:6px"><table><thead><tr><th>Vendedor</th><th>Pagas</th><th>Recebido</th><th>🔮 Fiado</th></tr></thead><tbody>'
       +vs.map(k=>'<tr><td>'+esc(porV[k].nome)+'</td><td>'+(porV[k].q-porV[k].f)+'</td><td>'+moeda(porV[k].p)+'</td><td>'+porV[k].f+'</td></tr>').join('')+'</tbody></table></div></details>':'')
     +'</div>';
@@ -1981,8 +2002,8 @@ function renderPrestDia(){
     const o=c.vendedorId&&vendedores[c.vendedorId]?L('v:'+c.vendedorId,vendedores[c.vendedorId].nome):L('x:'+(c.vendedorNome||'?'),c.vendedorNome||'?'); o.canc++; o.cancNs.push(n); });
   const ks=Object.keys(linhas).sort((a,b)=>linhas[a].nome.localeCompare(linhas[b].nome));
   if(!ks.length){ el.innerHTML='<div style="font-size:13px;color:#9db4d8">Nenhuma cartela com vendedores ou equipes para prestar contas no dia.</div>'; return; }
-  const preco=Number(config.preco)||0, pct=pctCom(); let T={lote:0,rep:0,canc:0};
-  const corpo=ks.map(k=>{ const o=linhas[k], rp=o.rep+o.rq, tot=o.lote+rp, v=tot*preco, com=v*pct/100; T.lote+=o.lote; T.rep+=rp; T.canc+=o.canc;
+  const preco=Number(config.preco)||0, pct=pctCom(); let T={lote:0,rep:0,canc:0,com:0};
+  const corpo=ks.map(k=>{ const o=linhas[k], rp=o.rep+o.rq, tot=o.lote+rp, v=tot*preco, pk=k.slice(0,2)==='v:'?pctProxima(k.slice(2)):pct, com=v*pk/100; T.lote+=o.lote; T.rep+=rp; T.canc+=o.canc; T.com+=com;
     return '<tr><td style="text-align:left"><b>'+esc(o.nome)+'</b>'
       +(o.rqE?'<div style="font-size:11px;color:#9db4d8">Reposição: entregues '+o.rqE+', voltaram '+o.rqV+'</div>':'')
       +(o.rep?'<div style="font-size:11px;color:#9db4d8">Reposição por número: '+faixasDe(o.repNs)+'</div>':'')
@@ -1990,7 +2011,7 @@ function renderPrestDia(){
       +'<td>'+o.lote+'</td><td>'+rp+'</td><td><b>'+tot+'</b></td><td>'+moeda(v)+'</td><td>'+moeda(com)+'</td><td><b>'+moeda(v-com)+'</b></td><td'+(o.canc?' class="ruim"':'')+'>'+o.canc+'</td></tr>'; }).join('');
   const tt=T.lote+T.rep, tv=tt*preco;
   el.innerHTML='<div class="rolar"><table><thead><tr><th style="text-align:left">Vendedor / equipe</th><th>Praça (lote)</th><th>Reposição</th><th>Total do dia</th><th>Valor</th><th>Comissão '+pct+'%</th><th>A receber</th><th>Cancelada (fiado)</th></tr></thead><tbody>'+corpo
-    +'<tr><td style="text-align:left"><b>TOTAL</b></td><td><b>'+T.lote+'</b></td><td><b>'+T.rep+'</b></td><td><b>'+tt+'</b></td><td><b>'+moeda(tv)+'</b></td><td><b>'+moeda(tv*pct/100)+'</b></td><td><b>'+moeda(tv-tv*pct/100)+'</b></td><td><b>'+T.canc+'</b></td></tr></tbody></table></div>'
+    +'<tr><td style="text-align:left"><b>TOTAL</b></td><td><b>'+T.lote+'</b></td><td><b>'+T.rep+'</b></td><td><b>'+tt+'</b></td><td><b>'+moeda(tv)+'</b></td><td><b>'+moeda(T.com)+'</b></td><td><b>'+moeda(tv-T.com)+'</b></td><td><b>'+T.canc+'</b></td></tr></tbody></table></div>'
     +'<div style="font-size:12px;color:#9db4d8;margin-top:6px">"Praça (lote)" = cartelas que estão nos lotes sem venda registrada e sem devolução: na prestação de contas, marque como <b>devolvidas</b> as que voltarem (no cartão do vendedor ou da equipe, por faixa). "Reposição" = entregues menos as que voltaram (quadro 📦). Faça a <b>devolução de TODAS as sobras da pré-venda</b> antes, senão elas contam aqui como praça. Vendas registradas pelo app continuam na prestação de contas normal. Preço da cartela: '+moeda(preco)+'.</div>';
 }
 /* ---------- 2ª VIA DA CARTELA ---------- */
@@ -2247,10 +2268,10 @@ function calcPrestacao(){
   const r={}; const pct=pctCom()/100;
   Object.keys(vendedores).forEach(id=>{ r[id]={id:id,nome:vendedores[id].nome,q:0,b:0,pq:0,pv:0}; });
   Object.keys(cartelas).forEach(n=>{ const c=cartelas[n]; if(!c||c.status==='devolvida'||c.pagamento==='Fiado') return;
-    const id=c.vendedorId; const o=r[id]||(r[id]={id:id,nome:c.vendedorNome||'?',q:0,b:0,pq:0,pv:0}); o.q++; o.b+=Number(c.valor)||0; });
+    const id=c.vendedorId; const o=r[id]||(r[id]={id:id,nome:c.vendedorNome||'?',q:0,b:0,pq:0,pv:0}); o.q++; o.b+=Number(c.valor)||0; o.com=(o.com||0)+comCartela(n,c); });
   Object.keys(prestacoes).forEach(k=>{ const a=prestacoes[k]; if(!a) return;
     const id=a.vendedorId; const o=r[id]||(r[id]={id:id,nome:a.vendedorNome||'?',q:0,b:0,pq:0,pv:0}); o.pq+=Number(a.qtd)||0; o.pv+=Number(a.valor)||0; });
-  Object.keys(r).forEach(id=>{ const o=r[id]; o.com=o.b*pct; o.liq=o.b-o.com; o.fq=o.q-o.pq; o.fv=Math.round((o.liq-o.pv)*100)/100; });
+  Object.keys(r).forEach(id=>{ const o=r[id]; o.com=o.com||0; o.liq=o.b-o.com; o.fq=o.q-o.pq; o.fv=Math.round((o.liq-o.pv)*100)/100; });
   return r;
 }
 function renderPrestacao(){
@@ -2321,7 +2342,7 @@ function renderPcInd(){
     +'<div class="grade">'
     +k(o.q,'Cartelas pagas')
     +k(moeda(o.b),'Valor bruto')
-    +k(moeda(o.com),'Comissão ('+String(pct).replace('.',',')+'%)')
+    +k(moeda(o.com),'Comissão ('+pctTxt(id)+')')
     +k(moeda(o.liq),'Líquido a prestar')
     +k(o.pq+' • '+moeda(o.pv),'Já prestou (cart. • R$)','#4cd37b')
     +k(o.fq+' • '+moeda(o.fv),'FALTA prestar (cart. • R$)',(o.fv>0.009||o.fq>0)?'#ff8a80':'#4cd37b',(o.fv>0.009||o.fq>0)?'#ff8a80':'#4cd37b')
@@ -2354,7 +2375,7 @@ function textoPcInd(id){
   const d=dadosPcInd(id); if(!d) return '';
   const o=d.o, pct=String(pctCom()).replace('.',','), canc=fiadoCancelado();
   const l=['🏦 PRESTAÇÃO DE CONTAS — '+(config.evento||'Bingão da Virada'),'Vendedor: '+o.nome+(d.grupo?' (equipe '+d.grupo+')':''),'Situação em '+dataHora(Date.now()),'',
-    'Cartelas pagas: '+o.q+' — '+moeda(o.b),'Comissão ('+pct+'%): '+moeda(o.com),'Líquido a prestar: '+moeda(o.liq),
+    'Cartelas pagas: '+o.q+' — '+moeda(o.b),'Comissão ('+pctTxt(id)+'): '+moeda(o.com),'Líquido a prestar: '+moeda(o.liq),
     'Já prestou: '+o.pq+' cartela(s) — '+moeda(o.pv),'FALTA PRESTAR: '+o.fq+' cartela(s) — '+moeda(o.fv)];
   if(d.fiados.length) l.push((canc?'Fiado CANCELADO: ':'Fiado em aberto: ')+d.fiados.length+' cartela(s) — '+moeda(d.fiadoV)+' ('+faixasDe(d.fiados.map(x=>x.n))+')');
   if(d.devs.length) l.push('Devolvidas: '+d.devs.length);
@@ -2433,7 +2454,7 @@ function desenharComprovantePC(d, boneco){
   const linhas=[
     ['Cartelas pagas', String(d.pagas)],
     ['Valor das cartelas pagas', R(d.bruto)],
-    ['Comissão do vendedor ('+String(d.pct).replace('.',',')+'%)', '- '+R(d.comissao)],
+    ['Comissão do vendedor ('+(typeof d.pct==='string'?d.pct:String(d.pct).replace('.',',')+'%')+')', '- '+R(d.comissao)],
     ['Líquido a prestar', R(d.liquido)],
     ['Total já prestado (com esta)', R(d.prestadoV)+'  ('+d.prestadoQ+' cart.)'],
     ['Cartelas pagas a prestar', String(d.faltaQ)],
@@ -2488,16 +2509,16 @@ let _bonecoImg=null;
 function carregarBoneco(){ return new Promise(ok=>{ if(_bonecoImg) return ok(_bonecoImg); const i=new Image(); i.onload=()=>{ _bonecoImg=i; ok(i); }; i.onerror=()=>ok(null); i.src='/boneco.png'; }); }
 // situação do vendedor ATÉ o momento da prestação (o comprovante antigo continua igual depois)
 function dadosComprovante(k,a,cartelasLista,acertosLista,pct,evento,equipe){
-  const ate=a.ts||0; let pagas=0,bruto=0;
+  const ate=a.ts||0; let pagas=0,bruto=0,comAc=0;
   cartelasLista.forEach(c=>{ if(!c||c.status==='devolvida'||c.pagamento==='Fiado') return;
-    const t=(c.eraFiado&&c.pagoEm)?c.pagoEm:(c.ts||0); if(t<=ate){ pagas++; bruto+=Number(c.valor)||0; } });
+    const t=(c.eraFiado&&c.pagoEm)?c.pagoEm:(c.ts||0); if(t<=ate){ pagas++; bruto+=Number(c.valor)||0; comAc+=(c._n!=null?comCartela(c._n,c):(Number(c.valor)||0)*pct/100); } });
   // fiado nessa data: vendido até ali e ainda não pago (ou pago só depois)
   let fq=0,fvv=0; cartelasLista.forEach(c=>{ if(!c||c.status==='devolvida'||(c.ts||0)>ate) return;
     if(c.pagamento==='Fiado' || (c.eraFiado && (c.pagoEm||0)>ate)){ fq++; fvv+=Number(c.valor)||0; } });
   let pq=0,pv=0; acertosLista.forEach(x=>{ if(x&&(x.ts||0)<=ate){ pq+=Number(x.qtd)||0; pv+=Number(x.valor)||0; } });
-  const com=bruto*pct/100, liq=bruto-com, fv=Math.round((liq-pv)*100)/100;
+  const com=comAc, liq=bruto-com, fv=Math.round((liq-pv)*100)/100;
   return {numero:'PC-'+String(k).replace(/[^A-Za-z0-9]/g,'').slice(-6).toUpperCase(), evento:evento||'Bingão da Virada', quando:ate,
-    vendedor:a.vendedorNome||'', equipe:equipe||'', qtd:Number(a.qtd)||0, valor:Number(a.valor)||0, obs:a.obs||'', pct:pct,
+    vendedor:a.vendedorNome||'', equipe:equipe||'', qtd:Number(a.qtd)||0, valor:Number(a.valor)||0, obs:a.obs||'', pct:(regraCom(a.vendedorId)?pctCurto(a.vendedorId):pct),
     pagas:pagas, bruto:bruto, comissao:com, liquido:liq, prestadoQ:pq, prestadoV:pv, faltaQ:Math.max(0,pagas-pq), faltaV:fv, fiadoQ:fq, fiadoV:fvv, equipeResumo:a.equipeResumo||null};
 }
 function mostrarComprovante(d){
@@ -2554,7 +2575,7 @@ function resumoLote(ids, faixas, nomeEq, tipoLote, ate){
 function abrirComprovante(k){
   const a=prestacoes[k]; if(!a) return;
   const id=a.vendedorId;
-  const cs=Object.keys(cartelas).map(n=>cartelas[n]).filter(c=>c&&c.vendedorId===id);
+  const cs=Object.keys(cartelas).filter(n=>cartelas[n]&&cartelas[n].vendedorId===id).map(n=>Object.assign({_n:n},cartelas[n]));
   const as=Object.keys(prestacoes).map(x=>prestacoes[x]).filter(x=>x&&x.vendedorId===id);
   const d=dadosComprovante(k,a,cs,as,pctCom(),config.evento,grupoDe(id));
   if(!d.equipeResumo) d.equipeResumo=resumoDoVendedor(id, a.ts||0);
@@ -2683,8 +2704,9 @@ function renderDespesasEResultado(vTotal,fiadoTotal,tTotal,entTotal){
   const mc=preco-cvu;                    // margem por cartela
   const pe= mc>0 ? Math.ceil(fixos/mc) : null;
   const tPg = (window._tPagas!=null) ? window._tPagas : tTotal; // só vendas pagas
-  const realizado = vTotal - fixos - varU*tPg - comPct*vTotal;
-  const comFiado = (vTotal+fiadoTotal) - fixos - varU*tTotal - comPct*(vTotal+fiadoTotal);
+  const exCom = extraComEspecial();      // comissão a mais dos vendedores com % especial
+  const realizado = vTotal - fixos - varU*tPg - comPct*vTotal - exCom;
+  const comFiado = (vTotal+fiadoTotal) - fixos - varU*tTotal - comPct*(vTotal+fiadoTotal) - exCom;
   const projetado = meta*preco - fixos - varU*meta - comPct*meta*preco;
   const cor=v=>v>=0?'bom':'ruim';
   const pct = pe ? Math.min(100, Math.round(tPg/pe*100)) : 0;
@@ -2703,7 +2725,7 @@ function renderDespesasEResultado(vTotal,fiadoTotal,tTotal,entTotal){
       +'<div class="barra"><div style="width:'+pct+'%"></div></div><div style="font-size:12px;color:#9db4d8">'+pct+'% do ponto de equilíbrio</div>';
   }
   h+='<div style="margin-top:14px">'
-    +(function(){ const cx=vTotal-comPct*vTotal-(window._caixaDesp||0); return '<div class="item"><div><b>💵 Saldo de caixa hoje</b><small>vendas pagas − comissões − despesas já pagas</small></div><div class="'+cor(cx)+'"><b>'+moeda(cx)+'</b></div></div>'; })()
+    +(function(){ const cx=vTotal-comPct*vTotal-exCom-(window._caixaDesp||0); return '<div class="item"><div><b>💵 Saldo de caixa hoje</b><small>vendas pagas − comissões − despesas já pagas</small></div><div class="'+cor(cx)+'"><b>'+moeda(cx)+'</b></div></div>'; })()
     +'<div class="item"><div><b>Lucro REALIZADO</b><small>vendas pagas − todas as despesas previstas (fiado não conta)</small></div><div class="'+cor(realizado)+'"><b>'+moeda(realizado)+'</b></div></div>'
     +'<div class="item"><div><b>Lucro se os fiados forem pagos</b><small>vendas até agora, incluindo '+moeda(fiadoTotal)+' a receber</small></div><div class="'+cor(comFiado)+'"><b>'+moeda(comFiado)+'</b></div></div>'
     +'<div class="item"><div><b>Lucro PROJETADO</b><small>se vender a meta de '+meta+' cartelas</small></div><div class="'+cor(projetado)+'"><b>'+moeda(projetado)+'</b></div></div>'
